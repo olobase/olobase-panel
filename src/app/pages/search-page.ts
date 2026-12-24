@@ -1,13 +1,14 @@
-import { Component, inject, input, resource } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, inject, input, resource } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { Settings } from '../core/settings';
+import { Pager, pageSize } from '../shell/pager';
 
 /** `/search?q=`: all results of a search. */
 @Component({
   selector: 'ob-search-page',
-  imports: [RouterLink],
+  imports: [RouterLink, Pager],
   template: `
     <h1>Search: “{{ q() }}”</h1>
     @if (results.error(); as err) { <div class="notice error">{{ message(err) }}</div> }
@@ -23,6 +24,9 @@ import { Settings } from '../core/settings';
         @if (!results.isLoading()) { <li class="muted">No results.</li> }
       }
     </ul>
+    <ob-pager [page]="page()" [hasNext]="results.value()?.next_offset != null" [size]="size()"
+      [busy]="results.isLoading()" (first)="go({ page: null })" (previous)="go({ page: page() > 2 ? page() - 1 : null })"
+      (next)="go({ page: page() + 1 })" (sizeChange)="go({ size: $event, page: null })" />
   `,
   styles: `
     .results { list-style: none; padding: 0; }
@@ -33,12 +37,23 @@ import { Settings } from '../core/settings';
 export class SearchPage {
   private readonly api = inject(Api);
   private readonly settings = inject(Settings);
+  private readonly router = inject(Router);
   readonly q = input('');
+  /** Query parameters: page number (search pages by offset) and page size. */
+  readonly pageParam = input<string>(undefined, { alias: 'page' });
+  readonly sizeParam = input<string>(undefined, { alias: 'size' });
+  protected readonly page = computed(() => Math.max(1, Math.floor(Number(this.pageParam())) || 1));
+  protected readonly size = computed(() => pageSize(this.sizeParam()));
 
   protected readonly results = resource({
-    params: () => ({ q: this.q(), lang: this.settings.lang() }),
-    loader: ({ params }) => this.api.search(params.q, { limit: 100 }),
+    params: () => ({ q: this.q(), lang: this.settings.lang(), page: this.page(), size: this.size() }),
+    loader: ({ params }) =>
+      this.api.search(params.q, { limit: params.size, offset: (params.page - 1) * params.size }),
   });
+
+  protected go(params: Record<string, number | null>): void {
+    this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
+  }
 
   protected message(err: unknown): string {
     return err instanceof ApiError ? err.message : String(err);
