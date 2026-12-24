@@ -80,7 +80,7 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
     .filter label { margin: 0; }
     .delete-zone { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
     .delete-zone summary { color: var(--danger); cursor: pointer; font-size: 0.92rem; }
-    .phrase { background: #eceef1; border: 1px solid #d6d9de; border-radius: 4px; padding: 0.1em 0.45em; font-weight: 600; user-select: all; }
+    .phrase { background: var(--chip); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0.1em 0.45em; font-weight: 600; user-select: all; }
     .confirm { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
     .confirm input { max-width: 20rem; }
   `,

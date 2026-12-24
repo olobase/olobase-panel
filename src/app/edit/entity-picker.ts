@@ -43,8 +43,8 @@ import { EntityKind, SearchResult } from '../core/models';
     .suggestions {
       position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 20;
       margin: 0; padding: 0; list-style: none; max-height: 18rem; overflow: auto;
-      background: #fff; border: 1px solid var(--line-strong); border-radius: 4px;
-      box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+      background: var(--surface); border: 1px solid var(--line-strong); border-radius: 4px;
+      box-shadow: 0 4px 12px var(--shadow-color);
     }
     li { display: grid; grid-template-columns: 1fr auto; gap: 0 0.5rem; padding: 0.35rem 0.6rem; cursor: pointer; font-size: 0.92rem; }
     li.active, li:hover { background: var(--accent-soft); }

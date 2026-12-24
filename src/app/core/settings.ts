@@ -11,7 +11,11 @@ interface Stored {
   who: string;
   /** When a session token stops working (ISO 8601); empty for static tokens. */
   expires: string;
+  /** `auto` follows the operating system. */
+  theme: Theme;
 }
+
+export type Theme = 'auto' | 'light' | 'dark';
 
 /** Connection settings and the sign-in, kept in this browser (localStorage). */
 @Injectable({ providedIn: 'root' })
@@ -26,9 +30,16 @@ export class Settings {
   readonly who = computed(() => this.stored().who);
   readonly expires = computed(() => this.stored().expires);
   readonly canWrite = computed(() => this.stored().token !== '');
+  readonly theme = computed(() => this.stored().theme);
 
   constructor() {
     this.watchExpiry();
+    applyTheme(this.stored().theme);
+  }
+
+  setTheme(theme: Theme): void {
+    this.save({ theme });
+    applyTheme(theme);
   }
 
   save(next: Partial<Stored>): void {
@@ -64,8 +75,14 @@ export class Settings {
   }
 }
 
+/** `data-theme` on <html>; index.html sets it too, before the app starts, so there is no flash. */
+function applyTheme(theme: Theme): void {
+  if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+}
+
 function load(): Stored {
-  const fallback: Stored = { server: 'http://localhost:8080', token: '', lang: 'en', who: '', expires: '' };
+  const fallback: Stored = { server: 'http://localhost:8080', token: '', lang: 'en', who: '', expires: '', theme: 'auto' };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;

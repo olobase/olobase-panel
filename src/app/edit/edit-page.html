@@ -151,6 +151,26 @@
     </section>
   }
 
+  <!-- Live server check -->
+  @if (mode() === 'form' && findings(); as fd) {
+    @if (fd.errors.length) {
+      <div class="notice error checks" aria-live="polite">
+        <strong>{{ fd.errors.length === 1 ? 'The server will refuse this:' : 'The server will refuse this, ' + fd.errors.length + ' problems:' }}</strong>
+        <ul class="violations">
+          @for (v of fd.errors; track $index) { <li>{{ named(v.message) }} <code>{{ v.path }}</code></li> }
+        </ul>
+      </div>
+    }
+    @if (fd.warnings.length) {
+      <div class="notice warn checks" aria-live="polite">
+        <strong>Schema {{ fd.warnings.length === 1 ? 'suggestion' : 'suggestions' }}</strong> (saving is still allowed):
+        <ul class="violations">
+          @for (w of fd.warnings; track $index) { <li>{{ named(w.message) }}</li> }
+        </ul>
+      </div>
+    }
+  }
+
   <!-- Errors -->
   @if (failure(); as f) {
     <div class="notice error" role="alert">

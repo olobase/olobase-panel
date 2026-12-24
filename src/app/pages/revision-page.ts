@@ -56,15 +56,15 @@ import { EntityTabs } from './entity-tabs';
   styles: `
     .steps { display: flex; justify-content: space-between; gap: 1rem; margin: 0 0 0.75rem; font-size: 0.9rem; }
     .diff { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0; margin: 0.45rem 0 0; }
-    .diff li { font-size: 0.82rem; padding: 0.05rem 0.45rem; border-radius: 3px; border: 1px solid var(--line); background: #fff; }
+    .diff li { font-size: 0.82rem; padding: 0.05rem 0.45rem; border-radius: 3px; border: 1px solid var(--line); background: var(--surface); }
     .diff .sign { font-family: var(--font-mono); font-weight: 600; margin-right: 0.3em; }
     .diff .detail { color: var(--muted); margin-left: 0.35em; }
-    .diff .added { border-color: #b7dfb9; background: #eef8ee; }
-    .diff .added .sign { color: #2e7d32; }
-    .diff .removed { border-color: #f1c0bd; background: #fdf0ef; }
+    .diff .added { border-color: var(--add-line); background: var(--add-bg); }
+    .diff .added .sign { color: var(--ok); }
+    .diff .removed { border-color: var(--rem-line); background: var(--rem-bg); }
     .diff .removed .sign { color: var(--danger); }
-    .diff .changed { border-color: #ecd9a0; background: #fdf7e6; }
-    .diff .changed .sign { color: #8a6500; }
+    .diff .changed { border-color: var(--chg-line); background: var(--chg-bg); }
+    .diff .changed .sign { color: var(--warn-ink); }
     .diff .none { color: var(--muted); font-style: italic; border-style: dashed; }
   `,
 })

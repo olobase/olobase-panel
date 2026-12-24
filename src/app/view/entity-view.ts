@@ -88,7 +88,7 @@ import { StatementsView } from './statements';
     }
   `,
   styles: `
-    .description { font-size: 1.05rem; color: #444; margin: 0 0 0.5rem; }
+    .description { font-size: 1.05rem; color: var(--ink-soft); margin: 0 0 0.5rem; }
     .lang { font-size: 0.75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 0.25rem; }
     .aliases { margin: 0 0 0.5rem; }
     .facts { border-collapse: collapse; margin: 0.75rem 0; font-size: 0.93rem; }

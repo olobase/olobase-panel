@@ -43,9 +43,9 @@ import { Pager, pageSize, trailOf } from '../shell/pager';
       display: inline-block; min-width: 3.6rem; font-size: 0.75rem; text-transform: uppercase;
       letter-spacing: 0.03em; color: var(--muted);
     }
-    .action.create { color: #2e7d32; }
+    .action.create { color: var(--ok); }
     .action.delete { color: var(--danger); }
-    .action.restore { color: #1565c0; }
+    .action.restore { color: var(--info); }
     .comment { color: var(--muted); font-style: italic; }
   `,
 })

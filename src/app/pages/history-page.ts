@@ -71,31 +71,31 @@ interface Row {
     .revisions > li::before {
       content: ''; position: absolute; left: -7px; top: 0.85rem;
       width: 8px; height: 8px; border-radius: 50%;
-      background: #fff; border: 2px solid var(--line-strong);
+      background: var(--surface); border: 2px solid var(--line-strong);
     }
-    .revisions > li.create::before { border-color: #2e7d32; background: #2e7d32; }
+    .revisions > li.create::before { border-color: var(--ok); background: var(--ok); }
     .revisions > li.delete::before { border-color: var(--danger); background: var(--danger); }
-    .revisions > li.restore::before { border-color: #1565c0; background: #1565c0; }
+    .revisions > li.restore::before { border-color: var(--info); background: var(--info); }
     .line { display: flex; flex-wrap: wrap; gap: 0 0.45rem; align-items: baseline; }
     .time { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); }
     .action { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); min-width: 3.6rem; }
-    li.create .action { color: #2e7d32; }
+    li.create .action { color: var(--ok); }
     li.delete .action { color: var(--danger); }
-    li.restore .action { color: #1565c0; }
+    li.restore .action { color: var(--info); }
     .latest { font-size: 0.72rem; padding: 0 0.4rem; border-radius: 3px; background: var(--accent-soft); color: var(--ink); }
     .author { font-weight: 500; }
     .comment { color: var(--muted); font-style: italic; }
     .summary { margin: 0.2rem 0 0; font-size: 0.88rem; }
     .diff { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0; margin: 0.35rem 0 0; }
-    .diff li { font-size: 0.82rem; padding: 0.05rem 0.45rem; border-radius: 3px; border: 1px solid var(--line); background: #fafafa; }
+    .diff li { font-size: 0.82rem; padding: 0.05rem 0.45rem; border-radius: 3px; border: 1px solid var(--line); background: var(--surface-2); }
     .diff .sign { font-family: var(--font-mono); font-weight: 600; margin-right: 0.3em; }
     .diff .detail { color: var(--muted); margin-left: 0.35em; }
-    .diff .added { border-color: #b7dfb9; background: #eef8ee; }
-    .diff .added .sign { color: #2e7d32; }
-    .diff .removed { border-color: #f1c0bd; background: #fdf0ef; }
+    .diff .added { border-color: var(--add-line); background: var(--add-bg); }
+    .diff .added .sign { color: var(--ok); }
+    .diff .removed { border-color: var(--rem-line); background: var(--rem-bg); }
     .diff .removed .sign { color: var(--danger); }
-    .diff .changed { border-color: #ecd9a0; background: #fdf7e6; }
-    .diff .changed .sign { color: #8a6500; }
+    .diff .changed { border-color: var(--chg-line); background: var(--chg-bg); }
+    .diff .changed .sign { color: var(--warn-ink); }
     .diff .none { color: var(--muted); font-style: italic; border-style: dashed; }
   `,
 })

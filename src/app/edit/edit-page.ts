@@ -69,6 +69,10 @@ export class EditPage {
   protected readonly sourceText = signal('');
   /** Problems by field, shown next to the fields. */
   protected readonly errors = signal<FieldErrors>({});
+  /** What the server's `/validate` says about the current draft, while editing. */
+  protected readonly findings = signal<{ errors: Violation[]; warnings: Violation[] } | null>(null);
+  private checkTimer?: ReturnType<typeof setTimeout>;
+  private checkSeq = 0;
   /** After the first attempt to save, fields are checked while typing. */
   private submitted = false;
 
@@ -161,6 +165,8 @@ export class EditPage {
       })),
     );
     this.statements.set(structuredClone(statements));
+    this.findings.set(null);
+    this.serverCheck();
     this.datatype = datatype ?? '';
     this.key = key ?? '';
     this.formatterUrl = formatter_url ?? '';
@@ -374,8 +380,43 @@ export class EditPage {
     });
   }
 
+  /**
+   * Asks the server about the draft shortly after the last change: link
+   * targets, datatypes, uniqueness and schema warnings, which the browser
+   * cannot know.
+   */
+  protected serverCheck(): void {
+    clearTimeout(this.checkTimer);
+    this.checkTimer = setTimeout(() => void this.runServerCheck(), 700);
+  }
+
+  private async runServerCheck(): Promise<void> {
+    if (this.mode() !== 'form') return;
+    const seq = ++this.checkSeq;
+    let errors: Violation[] = [];
+    let warnings: Violation[] = [];
+    try {
+      const r = await this.api.validate(this.document(), this.id() || undefined);
+      warnings = r.warnings ?? [];
+    } catch (e) {
+      if (!(e instanceof ApiError) || !e.body.violations) return;
+      errors = e.body.violations;
+    }
+    if (seq === this.checkSeq) this.findings.set({ errors, warnings });
+  }
+
+  /** A server message with property IDs shown by their labels: "start date (P16) is expected". */
+  protected named(message: string): string {
+    return message.replace(/\b([PS][1-9]\d*)\b/g, (id) => {
+      const p = this.properties.find(id);
+      const label = p?.label?.value ?? p?.key;
+      return label ? `${label} (${id})` : id;
+    });
+  }
+
   /** Called on every change in the form, once saving was tried. */
   protected recheck(): void {
+    this.serverCheck();
     if (this.submitted && this.mode() === 'form') {
       // After the current change has reached the draft.
       queueMicrotask(() => this.errors.set(this.check()));

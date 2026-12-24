@@ -70,7 +70,7 @@ import { ValueView } from './value';
       border-top: 1px solid var(--line);
     }
     .group:last-child { border-bottom: 1px solid var(--line); }
-    .property { padding: 0.55rem 0.75rem 0.55rem 0; background: #fafafa; padding-left: 0.6rem; }
+    .property { padding: 0.55rem 0.75rem 0.55rem 0; background: var(--surface-2); padding-left: 0.6rem; }
     .property a { font-weight: 500; }
     .key { display: block; color: var(--muted); font-size: 0.8rem; font-family: var(--font-mono); }
     .values { padding: 0 0.75rem; }

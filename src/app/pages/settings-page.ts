@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { Health } from '../core/models';
-import { Settings } from '../core/settings';
+import { Settings, Theme } from '../core/settings';
 
 /** `/settings`: which server to use, the language, and a static token for those who use one. */
 @Component({
@@ -35,16 +35,36 @@ import { Settings } from '../core/settings';
     @if (status(); as s) {
       <div class="notice" [class.info]="s.ok" [class.error]="!s.ok">{{ s.text }}</div>
     }
+
+    <h2>Appearance</h2>
+    <div class="themes" role="radiogroup" aria-label="Theme">
+      @for (t of themes; track t.value) {
+        <button type="button" role="radio" [attr.aria-checked]="settings.theme() === t.value"
+          [class.on]="settings.theme() === t.value" (click)="settings.setTheme(t.value)">{{ t.label }}</button>
+      }
+    </div>
+    <p class="hint muted">Auto follows your operating system. Applies at once, in this browser.</p>
   `,
   styles: `
     .settings { max-width: 32rem; }
     .settings input { width: 100%; }
     .hint { font-size: 0.85rem; margin: 0.25rem 0 0; }
     .actions { margin-top: 1.25rem; }
+    .themes { display: inline-flex; }
+    .themes button { border-radius: 0; }
+    .themes button:first-child { border-radius: 4px 0 0 4px; }
+    .themes button:last-child { border-radius: 0 4px 4px 0; }
+    .themes button + button { margin-left: -1px; }
+    .themes button.on { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
   `,
 })
 export class SettingsPage {
-  private readonly settings = inject(Settings);
+  protected readonly settings = inject(Settings);
+  protected readonly themes: { value: Theme; label: string }[] = [
+    { value: 'auto', label: 'Auto' },
+    { value: 'light', label: 'Light' },
+    { value: 'dark', label: 'Dark' },
+  ];
   private readonly api = inject(Api);
 
   protected server = this.settings.server();

@@ -11,6 +11,7 @@ import {
   ListPage,
   Revision,
   SearchPage,
+  Violation,
 } from './models';
 import { Settings } from './settings';
 
@@ -97,6 +98,11 @@ export class Api {
       base_rev: baseRev,
       comment,
     });
+  }
+
+  /** Checks a document without saving it; a 422 carries the violations. */
+  validate(doc: Record<string, unknown>, forId?: string): Promise<{ valid: boolean; warnings?: Violation[] }> {
+    return this.send('POST', '/validate', doc, forId ? { for: forId } : {});
   }
 
   /** Deletes every entity of a kind; `confirm` must be "delete all items" etc. */
