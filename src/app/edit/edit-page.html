@@ -128,7 +128,7 @@
             <div class="values">
               @for (s of statements()[p]; track $index; let i = $index) {
                 <div class="statement" [class.invalid-value]="error('value:' + p + ':' + i)">
-                  <ob-value-input class="grow" [snak]="s.value" (snakChange)="setSnak(p, i, $event)" [datatype]="datatypeOf(p)" [labels]="labels()" />
+                  <ob-value-input class="grow" [snak]="s.value" (snakChange)="setSnak(p, i, $event)" [datatype]="datatypeOf(p)" [labels]="labels()" [types]="targetOf(p)" />
                   <select class="rank" (change)="setRank(p, i, $any($event.target).value)" aria-label="Rank">
                     @for (r of ranks; track r) { <option [value]="r" [selected]="r === (s.rank ?? 'normal')">{{ r }}</option> }
                   </select>

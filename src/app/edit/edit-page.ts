@@ -8,9 +8,9 @@ import { Datatype, Entity, EntityKind, Rank, Snak, SnakMap, Statement, Violation
 import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
 import { EntityTabs } from '../pages/entity-tabs';
-import { FieldErrors, checkDraft, fieldOfPath } from './checks';
+import { FieldErrors, checkDraft, fieldOfPath, isBlank } from './checks';
 import { Conflict, Side, describe, resolve } from './conflicts';
-import { FormSchema, applicable, expectations, toFormSchema, typeProperty } from './schema-form';
+import { FormSchema, applicable, expectations, qualifierFields, targetTypes, toFormSchema, typeProperty } from './schema-form';
 import { PropertyAdd } from './property-add';
 import { SnakMapEditor } from './snak-map';
 import { ValueInput, emptyValue } from './value-input';
@@ -139,6 +139,7 @@ export class EditPage {
           if (this.seeded.has(p)) continue;
           this.seeded.add(p);
           if (!this.statements()[p]?.length) this.addValue(p);
+          else this.statements.update((all) => ({ ...all, [p]: all[p].map((st) => this.withQualifierSlots(p, st)) }));
         }
       });
     });
@@ -196,6 +197,16 @@ export class EditPage {
       const named = Object.fromEntries(
         docs.flatMap((d) => Object.entries(d.referenced_labels ?? {}).map(([k, t]) => [k, t.value])),
       );
+      // Target types are not among a schema's referenced labels: fetch those.
+      const targets = new Set(
+        docs.flatMap((d) => (d.fields ?? []).flatMap((f) => Object.values(f.target ?? {}).flat())),
+      );
+      const unnamed = [...targets].filter((t) => !(t in named));
+      const found = await Promise.all(unnamed.map((t) => this.api.entity(t).catch(() => undefined)));
+      found.forEach((e, i) => {
+        const l = e && pick(e.labels, chain)?.value;
+        if (l) named[unnamed[i]] = l;
+      });
       this.labels.update((l) => ({ ...named, ...l }));
     } catch {
       this.schemas.set([]);
@@ -221,7 +232,7 @@ export class EditPage {
 
   /** A required field still without a value. */
   protected missing(p: string): boolean {
-    return !!this.expected().get(p)?.required && (this.statements()[p] ?? []).every((s) => blank(s.value));
+    return !!this.expected().get(p)?.required && (this.statements()[p] ?? []).every((s) => isBlank(s.value));
   }
 
   /** Puts a document into the form. */
@@ -279,7 +290,7 @@ export class EditPage {
 
     const statements: Record<string, Statement[]> = {};
     for (const [p, list] of Object.entries(this.statements())) {
-      const kept = list.filter((s) => !blank(s.value)).map(tidy);
+      const kept = list.filter((s) => !isBlank(s.value)).map(tidy);
       if (kept.length) statements[p] = kept;
     }
     if (Object.keys(statements).length) doc['statements'] = statements;
@@ -382,7 +393,23 @@ export class EditPage {
 
   protected addValue(property: string): void {
     const value = emptyValue(this.datatypeOf(property), this.settings.lang());
-    this.statements.update((all) => ({ ...all, [property]: [...(all[property] ?? []), { rank: 'normal', value }] }));
+    const st = this.withQualifierSlots(property, { rank: 'normal', value });
+    this.statements.update((all) => ({ ...all, [property]: [...(all[property] ?? []), st] }));
+  }
+
+  /** The statement with an empty value for each qualifier the schemas expect and it lacks. */
+  private withQualifierSlots(property: string, st: Statement): Statement {
+    const fields = qualifierFields(this.applicableSchemas(), property);
+    const missing = fields.filter((f) => !st.qualifiers?.[f.property]?.length);
+    if (!missing.length) return st;
+    const qualifiers = { ...(st.qualifiers ?? {}) };
+    for (const f of missing) qualifiers[f.property] = [emptyValue(f.type, this.settings.lang())];
+    return { ...st, qualifiers };
+  }
+
+  /** Item values of this property: the types the schemas expect, for suggestions. */
+  protected targetOf(property: string): string[] {
+    return targetTypes(this.applicableSchemas(), property);
   }
 
   protected removeValue(property: string, i: number): void {
@@ -456,6 +483,10 @@ export class EditPage {
       fields: this.fields,
       statements: this.statements(),
       datatypeOf: (p) => this.datatypeOf(p),
+      slot: (p, q) =>
+        q === undefined
+          ? this.expected().has(p)
+          : qualifierFields(this.applicableSchemas(), p).some((f) => f.property === q),
     });
   }
 
@@ -634,28 +665,16 @@ export class EditPage {
 function tidy(s: Statement): Statement {
   const { qualifiers, references, ...rest } = s;
   const out: Statement = { ...rest };
-  if (qualifiers && Object.keys(qualifiers).length) out.qualifiers = qualifiers;
+  // Qualifier slots from a schema that nobody filled in are not saved.
+  const kept = Object.entries(qualifiers ?? {})
+    .map(([p, list]) => [p, list.filter((v) => !isBlank(v))] as const)
+    .filter(([, list]) => list.length);
+  if (kept.length) out.qualifiers = Object.fromEntries(kept);
   const refs = (references ?? []).filter((r) => Object.keys(r).length);
   if (refs.length) out.references = refs;
   return out;
 }
 
-/** A value the editor added but nobody filled in. */
-function blank(s: Snak): boolean {
-  switch (s.type) {
-    case 'somevalue':
-    case 'novalue':
-      return false;
-    case 'text':
-      return !s.text.trim();
-    case 'quantity':
-      return !s.amount.trim();
-    case 'globe_coordinate':
-      return Number.isNaN(s.lat) && Number.isNaN(s.lon);
-    default:
-      return !s.value.trim();
-  }
-}
 
 function parseJson(text: string, what: string): unknown {
   try {

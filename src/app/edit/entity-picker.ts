@@ -63,6 +63,8 @@ export class EntityPicker {
   readonly label = input<string | undefined>(undefined);
   /** Overrides the default "Search items" / "Search properties". */
   readonly hint = input<string | undefined>(undefined);
+  /** Only items of these types (a schema field's `target`). */
+  readonly types = input<string[]>([]);
 
   protected readonly placeholder = computed(() => this.hint() ?? (this.kind() === 'property' ? 'Search properties' : 'Search items'));
   protected readonly text = signal('');
@@ -100,7 +102,8 @@ export class EntityPicker {
   private async suggest(text: string): Promise<void> {
     const no = ++this.requestNo;
     try {
-      const page = await this.api.search(text, { kind: this.kind(), limit: 8 });
+      const types = this.types();
+      const page = await this.api.search(text, { kind: this.kind(), limit: 8, type: types.length ? types.join(',') : undefined });
       if (no !== this.requestNo) return;
       this.results.set(page.results);
       this.active.set(page.results.length ? 0 : -1);

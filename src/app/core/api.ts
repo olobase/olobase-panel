@@ -53,7 +53,7 @@ export class Api {
     return this.get('/entities', { lang: this.settings.lang(), ...params });
   }
 
-  search(q: string, params: { kind?: EntityKind; limit?: number; offset?: number } = {}): Promise<SearchPage> {
+  search(q: string, params: { kind?: EntityKind; type?: string; limit?: number; offset?: number } = {}): Promise<SearchPage> {
     return this.get('/search', { q, lang: this.settings.lang(), ...params });
   }
 

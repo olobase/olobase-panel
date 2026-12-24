@@ -36,6 +36,25 @@ export interface Draft {
   fields: string;
   statements: Record<string, Statement[]>;
   datatypeOf: (property: string) => Datatype;
+  /** A schema slot that may stay empty: its empty values are left out, not errors. */
+  slot?: (property: string, qualifier?: string) => boolean;
+}
+
+/** A value nobody filled in. */
+export function isBlank(s: Snak): boolean {
+  switch (s.type) {
+    case 'somevalue':
+    case 'novalue':
+      return false;
+    case 'text':
+      return !s.text.trim();
+    case 'quantity':
+      return !s.amount.trim();
+    case 'globe_coordinate':
+      return Number.isNaN(s.lat) && Number.isNaN(s.lon);
+    default:
+      return !s.value.trim();
+  }
 }
 
 export function checkDraft(d: Draft): FieldErrors {
@@ -90,12 +109,14 @@ export function checkDraft(d: Draft): FieldErrors {
   // Values.
   for (const [p, list] of Object.entries(d.statements)) {
     list.forEach((s, i) => {
+      if (d.slot?.(p) && isBlank(s.value)) return;
       const problem = checkValue(s.value, d.datatypeOf(p));
       if (problem) e[`value:${p}:${i}`] = problem;
       // Qualifier and reference values carry their type; check their form.
       const sub = (prefix: string, map: SnakMap) => {
         for (const [q, snaks] of Object.entries(map)) {
           snaks.forEach((v, j) => {
+            if (prefix.startsWith('qual:') && d.slot?.(p, q) && isBlank(v)) return;
             const msg = v.type === 'somevalue' || v.type === 'novalue' ? '' : checkValue(v, v.type);
             if (msg) e[`${prefix}:${q}:${j}`] = msg;
           });

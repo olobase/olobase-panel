@@ -55,3 +55,22 @@ export function expectations(schemas: FormSchema[]): Map<string, Expectation> {
 export function typeProperty(schemas: FormSchema[]): string | undefined {
   return schemas.flatMap((s) => Object.keys(s.appliesTo))[0];
 }
+
+/** The types a property's item values should have (union of the schemas' `target`s). */
+export function targetTypes(schemas: FormSchema[], property: string): string[] {
+  const out = new Set<string>();
+  for (const s of schemas)
+    for (const f of s.fields)
+      if (f.property === property) for (const ids of Object.values(f.target ?? {})) ids.forEach((id) => out.add(id));
+  return [...out];
+}
+
+/** The expected qualifiers of a property's statements, first schema first. */
+export function qualifierFields(schemas: FormSchema[], property: string): SchemaField[] {
+  const out: SchemaField[] = [];
+  for (const s of schemas)
+    for (const f of s.fields)
+      if (f.property === property)
+        for (const q of f.qualifiers ?? []) if (!out.some((o) => o.property === q.property)) out.push(q);
+  return out;
+}

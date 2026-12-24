@@ -57,7 +57,7 @@ function precisionOf(value: string): string | undefined {
       @if (value(); as v) {
         @switch (v.type) {
           @case ('item') {
-            <ob-entity-picker class="grow" kind="item" [value]="v.value" [label]="labelOf(v.value)" (valueChange)="patch({ value: $event })" />
+            <ob-entity-picker class="grow" kind="item" [types]="types()" [hint]="types().length ? 'Search ' + typesHint() : undefined" [value]="v.value" [label]="labelOf(v.value)" (valueChange)="patch({ value: $event })" />
           }
           @case ('property') {
             <ob-entity-picker class="grow" kind="property" [value]="v.value" [label]="labelOf(v.value)" (valueChange)="patch({ value: $event })" />
@@ -117,6 +117,9 @@ export class ValueInput {
   readonly datatype = input.required<Datatype>();
   /** Labels of entities the document points to, by ID. */
   readonly labels = input<Record<string, string>>({});
+  /** Item values: only these types are suggested. */
+  readonly types = input<string[]>([]);
+  protected readonly typesHint = computed(() => this.types().map((t) => this.labels()[t] ?? t).join(' or '));
 
   protected readonly precisions = PRECISIONS;
   protected readonly isNaN = Number.isNaN;
