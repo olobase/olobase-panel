@@ -6,7 +6,7 @@
 }
 
 @if (!settings.canWrite()) {
-  <div class="notice warn">You are not signed in for editing. Enter a token in <a routerLink="/settings">Settings</a> to save.</div>
+  <div class="notice warn">You are not signed in. <a routerLink="/login" [queryParams]="{ back: backUrl() }">Sign in</a> to save your changes.</div>
 }
 @if (loadError()) {
   <div class="notice error">{{ loadError() }}</div>
@@ -31,7 +31,7 @@
               <td><input [value]="t.label" (input)="setTerm(i, 'label', $any($event.target).value)" [attr.aria-label]="'Label (' + t.lang + ')'" /></td>
               <td><input [value]="t.description" (input)="setTerm(i, 'description', $any($event.target).value)" [attr.aria-label]="'Description (' + t.lang + ')'" /></td>
               <td><textarea rows="1" [value]="t.aliases" (input)="setTerm(i, 'aliases', $any($event.target).value)" [attr.aria-label]="'Aliases (' + t.lang + ')'"></textarea></td>
-              <td><button type="button" class="icon" title="Remove this language" (click)="removeLanguage(i)">×</button></td>
+              <td><button type="button" class="remove" [attr.aria-label]="'Remove the language ' + t.lang" [title]="'Remove all ' + t.lang + ' terms'" (click)="removeLanguage(i)">Remove</button></td>
             </tr>
           }
         </tbody>
@@ -53,7 +53,7 @@
               @for (d of datatypes; track d) { <option [value]="d">{{ d }}</option> }
             </select>
           } @else {
-            <span><code>{{ datatype }}</code> <span class="muted small">(cannot change)</span></span>
+            <span><code>{{ datatype }}</code><span class="muted small after">(cannot change)</span></span>
           }
           <label for="key">Key</label>
           <input id="key" [(ngModel)]="key" placeholder="made from the English label if empty" />
@@ -183,7 +183,7 @@
   </form>
 
   @if (!creating()) {
-    <details class="danger">
+    <details class="delete-zone">
       <summary>Delete this {{ entityKind() }}</summary>
       <p class="muted small">A deletion is a revision: the {{ entityKind() }} can be restored from its page. Entities that still link here must be changed first.</p>
       <form class="inline" (submit)="$event.preventDefault(); remove()">

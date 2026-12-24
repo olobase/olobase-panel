@@ -1,6 +1,7 @@
 section { margin: 1.25rem 0; }
 h2 { font-size: 1.1rem; border-bottom: 1px solid var(--line); padding-bottom: 0.3rem; margin: 1.5rem 0 0.75rem; }
 .small { font-size: 0.82rem; }
+.after { margin-left: 0.5em; }
 .modes { display: flex; gap: 0; margin: 0.5rem 0 0.75rem; }
 .modes button { border-radius: 0; font-size: 0.85rem; padding: 0.25rem 0.75rem; }
 .modes button:first-child { border-radius: 4px 0 0 4px; }
@@ -14,7 +15,9 @@ table.terms { width: 100%; border-collapse: collapse; }
 table.terms th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; padding: 0.25rem 0.3rem; }
 table.terms td { padding: 0.2rem 0.3rem; vertical-align: top; }
 table.terms td:first-child { width: 4.5rem; padding-top: 0.5rem; }
-table.terms td:last-child { width: 2rem; }
+table.terms td:last-child { width: 4.5rem; }
+button.remove { font-size: 0.82rem; padding: 0.3rem 0.6rem; color: var(--muted); }
+button.remove:hover { color: var(--danger); border-color: var(--danger); background: #fff; }
 table.terms input, table.terms textarea { width: 100%; box-sizing: border-box; }
 table.terms textarea { resize: vertical; min-height: 2.15rem; }
 
@@ -45,8 +48,8 @@ textarea.source { width: 100%; box-sizing: border-box; font-size: 0.85rem; }
 .save input { width: 100%; box-sizing: border-box; }
 .buttons { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
 
-.danger { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
-.danger summary { color: var(--danger); cursor: pointer; font-size: 0.92rem; }
+.delete-zone { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+.delete-zone summary { color: var(--danger); cursor: pointer; font-size: 0.92rem; }
 
 @media (max-width: 760px) {
   .group, .grid { grid-template-columns: 1fr; }
