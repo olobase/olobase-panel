@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, resource } from '@angular/core';
+import { Component, computed, inject, input, resource, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
@@ -29,9 +29,9 @@ const ID = /^[EPS][1-9]\d*$/;
         Its <a [routerLink]="['/entity', id(), 'history']">history</a> can still be read.
       </div>
       @if (settings.canWrite()) {
-        <button (click)="restore(g.rev)" [disabled]="busy">Restore</button>
+        <button (click)="restore(g.rev)" [disabled]="busy()">Restore</button>
       }
-      @if (error) { <div class="notice error">{{ error }}</div> }
+      @if (error()) { <div class="notice error">{{ error() }}</div> }
     } @else if (page.error(); as err) {
       <h1>{{ id() }}</h1>
       <div class="notice error">{{ message(err) }}</div>
@@ -60,8 +60,8 @@ export class EntityPage {
   protected readonly settings = inject(Settings);
 
   readonly id = input.required<string>();
-  protected busy = false;
-  protected error = '';
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
 
   protected readonly page = resource({
     params: () => ({ id: this.id(), lang: this.settings.lang() }),
@@ -119,18 +119,19 @@ export class EntityPage {
   }
 
   protected async restore(rev: number): Promise<void> {
-    this.busy = true;
-    this.error = '';
+    this.busy.set(true);
+    this.error.set('');
     try {
       await this.api.restore(this.id(), rev);
       this.page.reload();
     } catch (e) {
-      this.error = this.message(e);
+      let text = this.message(e);
       if (e instanceof ApiError && e.body.violations) {
-        this.error += ': ' + e.body.violations.map((v) => v.message).join('; ');
+        text += ': ' + e.body.violations.map((v) => v.message).join('; ');
       }
+      this.error.set(text);
     } finally {
-      this.busy = false;
+      this.busy.set(false);
     }
   }
 }
