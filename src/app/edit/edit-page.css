@@ -1,0 +1,53 @@
+section { margin: 1.25rem 0; }
+h2 { font-size: 1.1rem; border-bottom: 1px solid var(--line); padding-bottom: 0.3rem; margin: 1.5rem 0 0.75rem; }
+.small { font-size: 0.82rem; }
+.modes { display: flex; gap: 0; margin: 0.5rem 0 0.75rem; }
+.modes button { border-radius: 0; font-size: 0.85rem; padding: 0.25rem 0.75rem; }
+.modes button:first-child { border-radius: 4px 0 0 4px; }
+.modes button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+.modes button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+.grid { display: grid; grid-template-columns: 9rem 1fr; gap: 0.5rem 1rem; align-items: center; max-width: 44rem; }
+.grid label { margin: 0; }
+
+table.terms { width: 100%; border-collapse: collapse; }
+table.terms th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; padding: 0.25rem 0.3rem; }
+table.terms td { padding: 0.2rem 0.3rem; vertical-align: top; }
+table.terms td:first-child { width: 4.5rem; padding-top: 0.5rem; }
+table.terms td:last-child { width: 2rem; }
+table.terms input, table.terms textarea { width: 100%; box-sizing: border-box; }
+table.terms textarea { resize: vertical; min-height: 2.15rem; }
+
+.inline { display: flex; gap: 0.4rem; align-items: center; margin-top: 0.5rem; flex-wrap: wrap; }
+.short { width: 11rem; }
+.wide { flex: 1 1 18rem; max-width: 28rem; }
+
+.group { display: grid; grid-template-columns: 13rem 1fr; gap: 0.5rem 1rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+.group:last-of-type { border-bottom: 1px solid var(--line); }
+.prop { display: flex; flex-direction: column; gap: 0.1rem; }
+.prop code { color: var(--muted); }
+.new { color: #8a6500; background: var(--accent-soft); border-radius: 3px; padding: 0 0.35rem; align-self: flex-start; }
+.values { display: flex; flex-direction: column; gap: 0.45rem; align-items: flex-start; }
+.statement { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; width: 100%; }
+.statement .grow { flex: 1 1 20rem; }
+.rank { width: 7.5rem; }
+.extras { width: 100%; padding-left: 0.2rem; }
+button.icon { padding: 0.15rem 0.55rem; line-height: 1.2; color: var(--muted); }
+button.link { border: 0; background: none; padding: 0; color: var(--link); cursor: pointer; font-size: 0.9rem; }
+button.link:hover { text-decoration: underline; background: none; }
+.add { margin-top: 0.9rem; }
+
+textarea.source { width: 100%; box-sizing: border-box; font-size: 0.85rem; }
+.violations { margin: 0.4rem 0 0; padding-left: 1.2rem; }
+.violations code { font-size: 0.8rem; color: inherit; opacity: 0.75; margin-left: 0.3em; }
+
+.save { margin: 1.5rem 0 1rem; max-width: 44rem; }
+.save input { width: 100%; box-sizing: border-box; }
+.buttons { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+
+.danger { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+.danger summary { color: var(--danger); cursor: pointer; font-size: 0.92rem; }
+
+@media (max-width: 760px) {
+  .group, .grid { grid-template-columns: 1fr; }
+}

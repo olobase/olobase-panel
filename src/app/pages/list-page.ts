@@ -13,7 +13,10 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
   selector: 'ob-list-page',
   imports: [FormsModule, RouterLink],
   template: `
-    <h1>{{ title() }}</h1>
+    <div class="head">
+      <h1>{{ title() }}</h1>
+      @if (settings.canWrite()) { <a class="button" [routerLink]="['/new', kind()]">Create {{ kind() }}</a> }
+    </div>
     @if (kind() === 'item') {
       <form class="filter" (submit)="$event.preventDefault(); load(true)">
         <label for="type">Of type</label>
@@ -51,13 +54,14 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
     @if (next()) { <p><button (click)="load(false)" [disabled]="loading()">Show more</button></p> }
   `,
   styles: `
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
     .filter { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 1rem; }
     .filter label { margin: 0; }
   `,
 })
 export class ListPage {
   private readonly api = inject(Api);
-  private readonly settings = inject(Settings);
+  protected readonly settings = inject(Settings);
   readonly kind = input.required<EntityKind>();
 
   protected readonly entries = signal<ListEntry[]>([]);

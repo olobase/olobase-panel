@@ -1,0 +1,195 @@
+@if (creating()) {
+  <h1>Create {{ entityKind() }}</h1>
+} @else {
+  <h1>{{ title() }} <span class="id">· editing</span></h1>
+  <ob-entity-tabs [id]="id()!" current="edit" />
+}
+
+@if (!settings.canWrite()) {
+  <div class="notice warn">You are not signed in for editing. Enter a token in <a routerLink="/settings">Settings</a> to save.</div>
+}
+@if (loadError()) {
+  <div class="notice error">{{ loadError() }}</div>
+} @else if (!loading()) {
+  <nav class="modes" aria-label="Editor">
+    <button type="button" [class.on]="mode() === 'form'" (click)="mode() === 'source' && toForm()">Form</button>
+    <button type="button" [class.on]="mode() === 'source'" (click)="mode() === 'form' && toSource()">Source (JSON)</button>
+  </nav>
+
+  @if (mode() === 'form') {
+    <!-- Terms -->
+    <section>
+      <h2>Labels and descriptions</h2>
+      <table class="terms">
+        <thead>
+          <tr><th>Language</th><th>Label</th><th>Description</th><th>Also known as <span class="muted small">(one per line)</span></th><th></th></tr>
+        </thead>
+        <tbody>
+          @for (t of terms(); track t.lang; let i = $index) {
+            <tr>
+              <td><code>{{ t.lang }}</code></td>
+              <td><input [value]="t.label" (input)="setTerm(i, 'label', $any($event.target).value)" [attr.aria-label]="'Label (' + t.lang + ')'" /></td>
+              <td><input [value]="t.description" (input)="setTerm(i, 'description', $any($event.target).value)" [attr.aria-label]="'Description (' + t.lang + ')'" /></td>
+              <td><textarea rows="1" [value]="t.aliases" (input)="setTerm(i, 'aliases', $any($event.target).value)" [attr.aria-label]="'Aliases (' + t.lang + ')'"></textarea></td>
+              <td><button type="button" class="icon" title="Remove this language" (click)="removeLanguage(i)">×</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <form class="inline" (submit)="$event.preventDefault(); addLanguage()">
+        <input [(ngModel)]="newLang" name="lang" placeholder="Language, e.g. de" class="short" aria-label="New language" />
+        <button type="submit">Add language</button>
+      </form>
+    </section>
+
+    <!-- Property and schema settings -->
+    @if (entityKind() === 'property') {
+      <section>
+        <h2>Property</h2>
+        <div class="grid">
+          <label for="datatype">Datatype</label>
+          @if (creating()) {
+            <select id="datatype" [(ngModel)]="datatype">
+              @for (d of datatypes; track d) { <option [value]="d">{{ d }}</option> }
+            </select>
+          } @else {
+            <span><code>{{ datatype }}</code> <span class="muted small">(cannot change)</span></span>
+          }
+          <label for="key">Key</label>
+          <input id="key" [(ngModel)]="key" placeholder="made from the English label if empty" />
+          @if (datatype === 'external_id') {
+            <label for="formatter">Formatter URL</label>
+            <input id="formatter" [(ngModel)]="formatterUrl" placeholder="https://www.wikidata.org/wiki/$1" />
+            <label for="iri">Equivalent IRI</label>
+            <input id="iri" [(ngModel)]="equivalentIri" placeholder="http://www.wikidata.org/entity/$1" />
+          }
+        </div>
+      </section>
+    }
+    @if (entityKind() === 'schema') {
+      <section>
+        <h2>Schema</h2>
+        <div class="grid">
+          <label for="key">Key</label>
+          <input id="key" [(ngModel)]="key" />
+          <label for="applies">Applies to</label>
+          <textarea id="applies" rows="3" class="mono" [(ngModel)]="appliesTo" placeholder='{ "instance_of": ["E3"] }'></textarea>
+          <label for="fields">Fields</label>
+          <textarea id="fields" rows="12" class="mono" [(ngModel)]="fields" placeholder='[{ "property": "start_time", "type": "time", "required": true }]'></textarea>
+        </div>
+        <p class="muted small">Fields are edited as JSON for now; see the schema documentation for the format.</p>
+      </section>
+    }
+
+    <!-- Statements -->
+    @if (entityKind() !== 'schema') {
+      <section>
+        <h2>Statements</h2>
+        @for (p of statementKeys(); track p) {
+          <div class="group">
+            <div class="prop">
+              <strong>{{ propertyLabel(p) }}</strong>
+              <code class="small">{{ p }}</code>
+              <span class="muted small">{{ datatypeOf(p) }}</span>
+              @if (isNew(p)) { <span class="new small">new property</span> }
+            </div>
+            <div class="values">
+              @for (s of statements()[p]; track $index; let i = $index) {
+                <div class="statement">
+                  <ob-value-input class="grow" [snak]="s.value" (snakChange)="setSnak(p, i, $event)" [datatype]="datatypeOf(p)" [labels]="labels()" />
+                  <select class="rank" (change)="setRank(p, i, $any($event.target).value)" aria-label="Rank">
+                    @for (r of ranks; track r) { <option [value]="r" [selected]="r === (s.rank ?? 'normal')">{{ r }}</option> }
+                  </select>
+                  <button type="button" class="icon" title="Remove this value" (click)="removeValue(p, i)">×</button>
+                  @if (extras(s); as x) { <div class="extras muted small">{{ x }} · kept; edit in Source</div> }
+                </div>
+              }
+              <button type="button" class="link" (click)="addValue(p)">+ Add value</button>
+            </div>
+          </div>
+        } @empty {
+          <p class="muted">No statements yet.</p>
+        }
+        <form class="inline add" (submit)="$event.preventDefault(); addProperty()">
+          <input
+            list="ob-properties"
+            name="property"
+            class="wide"
+            placeholder="Add a property: search or type a new key"
+            aria-label="Property to add"
+            [ngModel]="newProperty()"
+            (ngModelChange)="onNewProperty($event)"
+          />
+          <datalist id="ob-properties">
+            @for (pr of properties.all(); track pr.id) {
+              <option [value]="(pr.label?.value ?? pr.id) + ' (' + (pr.key ?? pr.id) + ')'">{{ pr.datatype }}</option>
+            }
+          </datalist>
+          @if (!newPropertyKnown()) {
+            <select name="datatype" [(ngModel)]="newDatatype" aria-label="Datatype of the new property">
+              @for (d of datatypes; track d) { <option [value]="d">{{ d }}</option> }
+            </select>
+          }
+          <button type="submit">Add</button>
+        </form>
+        @if (!newPropertyKnown()) {
+          <p class="muted small">A new property with this key and datatype is created when you save.</p>
+        }
+      </section>
+    }
+  } @else {
+    <section>
+      <textarea class="source mono" rows="28" [value]="sourceText()" (input)="sourceText.set($any($event.target).value)" aria-label="Document as JSON"></textarea>
+      <p class="muted small">The whole document. <code>base_rev</code> and the comment are added when saving.</p>
+    </section>
+  }
+
+  <!-- Errors -->
+  @if (failure(); as f) {
+    <div class="notice error" role="alert">
+      <strong>{{ f.message }}</strong>
+      @if (f.violations?.length) {
+        <ul class="violations">
+          @for (v of f.violations; track $index) {
+            <li>{{ v.message }} <code>{{ v.path }}</code></li>
+          }
+        </ul>
+      }
+      @if (f.currentRev) {
+        <p>Someone saved revision {{ f.currentRev }} while you were editing.
+          <a [routerLink]="['/entity', id(), 'history']" target="_blank">See what changed</a>, then
+          <button type="button" class="link" (click)="reload()">start again from the latest version</button> (your changes here are lost).</p>
+      }
+      @if (f.linkedFrom?.length) {
+        <p>Linked from:
+          @for (l of f.linkedFrom; track l; let last = $last) {<a [routerLink]="['/entity', l]">{{ l }}</a>@if (!last) {, }}
+        </p>
+      }
+    </div>
+  }
+
+  <!-- Save -->
+  <form class="save" (submit)="$event.preventDefault(); save()">
+    <label for="comment">Summary of your change</label>
+    <input id="comment" name="comment" [(ngModel)]="comment" maxlength="500" placeholder="optional" />
+    <div class="buttons">
+      <button type="submit" class="primary" [disabled]="saving() || !settings.canWrite()">{{ creating() ? 'Create' : 'Save' }}</button>
+      @if (creating()) {
+        <a class="button" [routerLink]="['/' + (entityKind() === 'property' ? 'properties' : entityKind() + 's')]">Cancel</a>
+      } @else {
+        <a class="button" [routerLink]="['/entity', id()]">Cancel</a>
+      }
+    </div>
+  </form>
+
+  @if (!creating()) {
+    <details class="danger">
+      <summary>Delete this {{ entityKind() }}</summary>
+      <p class="muted small">A deletion is a revision: the {{ entityKind() }} can be restored from its page. Entities that still link here must be changed first.</p>
+      <form class="inline" (submit)="$event.preventDefault(); remove()">
+        <input name="reason" [(ngModel)]="deleteComment" placeholder="Reason (optional)" class="wide" aria-label="Reason for deleting" />
+        <button type="submit" class="danger" [disabled]="saving() || !settings.canWrite()">Delete</button>
+      </form>
+    </details>
+  }
+}

@@ -1,0 +1,427 @@
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+
+import { Api, ApiError } from '../core/api';
+import { langChain, pick } from '../core/format';
+import { Datatype, Entity, EntityKind, Rank, Snak, Statement, Violation } from '../core/models';
+import { Properties } from '../core/properties';
+import { Settings } from '../core/settings';
+import { EntityTabs } from '../pages/entity-tabs';
+import { ValueInput, emptyValue } from './value-input';
+
+const DATATYPES: Datatype[] = [
+  'item', 'property', 'string', 'text', 'external_id', 'url', 'quantity', 'time', 'globe_coordinate',
+];
+const KEY = /^[a-z][a-z0-9_]{0,63}$/;
+const KINDS: EntityKind[] = ['item', 'property', 'schema'];
+
+/** One language's terms, as edited in the table. Aliases are one per line. */
+interface TermRow {
+  lang: string;
+  label: string;
+  description: string;
+  aliases: string;
+}
+
+/** What a failed save left to show. */
+interface Failure {
+  message: string;
+  violations?: Violation[];
+  /** 409 after someone else saved: their revision. */
+  currentRev?: number;
+  /** 409 on delete: who still links here. */
+  linkedFrom?: string[];
+}
+
+/**
+ * `/entity/:id/edit` and `/new/:kind`: edits an entity's document. The form
+ * covers terms, property settings and main values; Source shows the whole
+ * document as JSON for everything else (qualifiers, references, schema fields).
+ */
+@Component({
+  selector: 'ob-edit-page',
+  imports: [FormsModule, RouterLink, EntityTabs, ValueInput],
+  templateUrl: './edit-page.html',
+  styleUrl: './edit-page.css',
+})
+export class EditPage {
+  private readonly api = inject(Api);
+  private readonly router = inject(Router);
+  protected readonly settings = inject(Settings);
+  protected readonly properties = inject(Properties);
+
+  /** Set when editing. */
+  readonly id = input<string>();
+  /** Set when creating. */
+  readonly kind = input<string>();
+
+  protected readonly datatypes = DATATYPES;
+  protected readonly ranks: Rank[] = ['preferred', 'normal', 'deprecated'];
+
+  protected readonly loading = signal(true);
+  protected readonly loadError = signal('');
+  protected readonly saving = signal(false);
+  protected readonly failure = signal<Failure | null>(null);
+  protected readonly mode = signal<'form' | 'source'>('form');
+  protected readonly sourceText = signal('');
+
+  // The document being edited.
+  protected readonly entityKind = signal<EntityKind>('item');
+  protected readonly baseRev = signal<number | null>(null);
+  protected readonly terms = signal<TermRow[]>([]);
+  protected readonly statements = signal<Record<string, Statement[]>>({});
+  protected datatype: Datatype | '' = '';
+  protected key = '';
+  protected formatterUrl = '';
+  protected equivalentIri = '';
+  protected appliesTo = '';
+  protected fields = '';
+  protected comment = '';
+  /** Labels of the entities the document points to, by ID (for the pickers). */
+  protected readonly labels = signal<Record<string, string>>({});
+  /** Everything in the loaded document the form does not show, kept as it is. */
+  private rest: Record<string, unknown> = {};
+
+  protected newLang = '';
+  protected readonly newProperty = signal('');
+  protected newDatatype: Datatype = 'string';
+  protected deleteComment = '';
+
+  protected readonly creating = computed(() => !this.id());
+  protected readonly title = computed(() => {
+    const chain = langChain(this.settings.lang());
+    const row = chain.map((l) => this.terms().find((t) => t.lang === l && t.label.trim())).find(Boolean);
+    return row?.label ?? this.id() ?? '';
+  });
+  protected readonly statementKeys = computed(() => Object.keys(this.statements()));
+  /** The property typed in "Add a property", if it exists. */
+  protected readonly newPropertyKnown = signal<boolean>(true);
+
+  constructor() {
+    effect(() => {
+      const id = this.id();
+      const kind = this.kind();
+      this.settings.lang();
+      void this.load(id, kind);
+    });
+  }
+
+  // ---- loading -----------------------------------------------------------
+
+  private async load(id: string | undefined, kind: string | undefined): Promise<void> {
+    this.loading.set(true);
+    this.loadError.set('');
+    this.failure.set(null);
+    this.mode.set('form');
+    try {
+      await this.properties.ensure();
+      if (id) {
+        // The document as stored: with `lang` the server would leave out the
+        // other languages' terms, and saving would then delete them. Labels
+        // for the pickers come from a second request.
+        const [e, named] = await Promise.all([
+          this.api.entity(id),
+          this.api.entity(id, { resolve_labels: true, lang: this.settings.lang() }),
+        ]);
+        this.fill({ ...e, referenced_labels: named.referenced_labels });
+      } else {
+        const k = KINDS.includes(kind as EntityKind) ? (kind as EntityKind) : 'item';
+        this.fill({ id: '', rev: 0, kind: k, ...(k === 'property' ? { datatype: 'string' } : {}) } as Entity);
+        this.terms.set([{ lang: this.settings.lang(), label: '', description: '', aliases: '' }]);
+      }
+    } catch (e) {
+      this.loadError.set(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  /** Puts a document into the form. */
+  private fill(e: Entity): void {
+    const {
+      id: _id, rev, kind, labels = {}, descriptions = {}, aliases = {}, statements = {},
+      datatype, key, formatter_url, equivalent_iri, applies_to, fields,
+      referenced_labels, warnings: _w, ...rest
+    } = e as Entity & Record<string, unknown>;
+    this.rest = rest;
+    this.entityKind.set(kind);
+    this.baseRev.set(rev || null);
+    const langs = [...new Set([...Object.keys(labels), ...Object.keys(descriptions), ...Object.keys(aliases)])].sort();
+    this.terms.set(
+      langs.map((lang) => ({
+        lang,
+        label: labels[lang] ?? '',
+        description: descriptions[lang] ?? '',
+        aliases: (aliases[lang] ?? []).join('\n'),
+      })),
+    );
+    this.statements.set(structuredClone(statements));
+    this.datatype = datatype ?? '';
+    this.key = key ?? '';
+    this.formatterUrl = formatter_url ?? '';
+    this.equivalentIri = equivalent_iri ?? '';
+    this.appliesTo = applies_to ? JSON.stringify(applies_to, null, 2) : '';
+    this.fields = fields ? JSON.stringify(fields, null, 2) : '';
+    if (referenced_labels) {
+      this.labels.set(Object.fromEntries(Object.entries(referenced_labels).map(([k, t]) => [k, t.value])));
+    }
+  }
+
+  // ---- the document ------------------------------------------------------
+
+  /** The document as the form describes it. Throws on JSON that does not parse. */
+  private document(): Record<string, unknown> {
+    const doc: Record<string, unknown> = { ...this.rest, kind: this.entityKind() };
+    const labels: Record<string, string> = {};
+    const descriptions: Record<string, string> = {};
+    const aliases: Record<string, string[]> = {};
+    for (const t of this.terms()) {
+      const lang = t.lang.trim();
+      if (!lang) continue;
+      if (t.label.trim()) labels[lang] = t.label.trim();
+      if (t.description.trim()) descriptions[lang] = t.description.trim();
+      const a = t.aliases.split('\n').map((s) => s.trim()).filter(Boolean);
+      if (a.length) aliases[lang] = a;
+    }
+    if (Object.keys(labels).length) doc['labels'] = labels;
+    if (Object.keys(descriptions).length) doc['descriptions'] = descriptions;
+    if (Object.keys(aliases).length) doc['aliases'] = aliases;
+
+    const statements: Record<string, Statement[]> = {};
+    for (const [p, list] of Object.entries(this.statements())) {
+      const kept = list.filter((s) => !blank(s.value));
+      if (kept.length) statements[p] = kept;
+    }
+    if (Object.keys(statements).length) doc['statements'] = statements;
+
+    const kind = this.entityKind();
+    if (kind === 'property') {
+      if (this.datatype) doc['datatype'] = this.datatype;
+      if (this.datatype === 'external_id') {
+        if (this.formatterUrl.trim()) doc['formatter_url'] = this.formatterUrl.trim();
+        if (this.equivalentIri.trim()) doc['equivalent_iri'] = this.equivalentIri.trim();
+      }
+    }
+    if ((kind === 'property' || kind === 'schema') && this.key.trim()) doc['key'] = this.key.trim();
+    if (kind === 'schema') {
+      if (this.appliesTo.trim()) doc['applies_to'] = parseJson(this.appliesTo, 'Applies to');
+      if (this.fields.trim()) doc['fields'] = parseJson(this.fields, 'Fields');
+    }
+    return doc;
+  }
+
+  // ---- modes -------------------------------------------------------------
+
+  protected toSource(): void {
+    try {
+      this.sourceText.set(JSON.stringify(this.document(), null, 2));
+      this.failure.set(null);
+      this.mode.set('source');
+    } catch (e) {
+      this.failure.set({ message: String((e as Error).message ?? e) });
+    }
+  }
+
+  protected toForm(): void {
+    try {
+      const doc = JSON.parse(this.sourceText()) as Entity;
+      if (doc.kind !== this.entityKind()) throw new Error(`The kind cannot change here (it is “${this.entityKind()}”).`);
+      const labels = this.labels();
+      this.fill({ ...doc, id: this.id() ?? '', rev: this.baseRev() ?? 0 });
+      this.labels.set(labels);
+      this.failure.set(null);
+      this.mode.set('form');
+    } catch (e) {
+      this.failure.set({ message: `Source: ${(e as Error).message ?? e}` });
+    }
+  }
+
+  // ---- terms -------------------------------------------------------------
+
+  protected setTerm(i: number, field: keyof TermRow, value: string): void {
+    this.terms.update((rows) => rows.map((r, j) => (j === i ? { ...r, [field]: value } : r)));
+  }
+
+  protected addLanguage(): void {
+    const lang = this.newLang.trim();
+    if (!lang) return;
+    if (!this.terms().some((t) => t.lang === lang)) {
+      this.terms.update((rows) => [...rows, { lang, label: '', description: '', aliases: '' }]);
+    }
+    this.newLang = '';
+  }
+
+  protected removeLanguage(i: number): void {
+    this.terms.update((rows) => rows.filter((_, j) => j !== i));
+  }
+
+  // ---- statements --------------------------------------------------------
+
+  /** The datatype of a property used in the document, from the catalog or its values. */
+  protected datatypeOf(property: string): Datatype {
+    const known = this.properties.find(property)?.datatype;
+    if (known) return known;
+    const typed = this.statements()[property]?.map((s) => s.value.type).find((t) => t !== 'somevalue' && t !== 'novalue');
+    return (typed as Datatype | undefined) ?? this.pendingTypes[property] ?? 'string';
+  }
+
+  /** Datatypes chosen for properties that do not exist yet. */
+  private pendingTypes: Record<string, Datatype> = {};
+
+  protected propertyLabel(property: string): string {
+    const p = this.properties.find(property);
+    return p?.label?.value ?? property;
+  }
+
+  protected isNew(property: string): boolean {
+    return !this.properties.find(property);
+  }
+
+  protected setSnak(property: string, i: number, snak: Snak): void {
+    this.updateStatement(property, i, (s) => ({ ...s, value: snak }));
+  }
+
+  protected setRank(property: string, i: number, rank: Rank): void {
+    this.updateStatement(property, i, (s) => ({ ...s, rank }));
+  }
+
+  private updateStatement(property: string, i: number, f: (s: Statement) => Statement): void {
+    this.statements.update((all) => ({ ...all, [property]: all[property].map((s, j) => (j === i ? f(s) : s)) }));
+  }
+
+  protected addValue(property: string): void {
+    const value = emptyValue(this.datatypeOf(property), this.settings.lang());
+    this.statements.update((all) => ({ ...all, [property]: [...(all[property] ?? []), { rank: 'normal', value }] }));
+  }
+
+  protected removeValue(property: string, i: number): void {
+    this.statements.update((all) => {
+      const list = all[property].filter((_, j) => j !== i);
+      const { [property]: _gone, ...others } = all;
+      return list.length ? { ...all, [property]: list } : others;
+    });
+  }
+
+  protected onNewProperty(text: string): void {
+    this.newProperty.set(text);
+    const t = this.resolveProperty(text);
+    this.newPropertyKnown.set(!t || !!this.properties.find(t));
+  }
+
+  /** "label (key)" from the list, a key or an ID → the key used in the document. */
+  private resolveProperty(text: string): string {
+    const t = text.trim();
+    const fromList = /\(([a-z][a-z0-9_]*|P[1-9]\d*)\)$/.exec(t)?.[1];
+    const p = this.properties.find(fromList ?? t) ?? this.properties.all().find((x) => x.label?.value === t);
+    return p ? (p.key ?? p.id) : t;
+  }
+
+  protected addProperty(): void {
+    const property = this.resolveProperty(this.newProperty());
+    if (!property) return;
+    const known = this.properties.find(property);
+    if (!known) {
+      if (!KEY.test(property)) {
+        this.failure.set({ message: `“${property}” is not a property. A new property needs a key: a-z, 0-9 and _, starting with a letter.` });
+        return;
+      }
+      this.pendingTypes[property] = this.newDatatype;
+    }
+    this.failure.set(null);
+    this.addValue(property);
+    this.newProperty.set('');
+    this.newPropertyKnown.set(true);
+  }
+
+  protected extras(s: Statement): string {
+    const q = Object.values(s.qualifiers ?? {}).reduce((n, l) => n + l.length, 0);
+    const r = s.references?.length ?? 0;
+    const parts = [q && `${q} qualifier${q > 1 ? 's' : ''}`, r && `${r} reference${r > 1 ? 's' : ''}`].filter(Boolean);
+    return parts.join(', ');
+  }
+
+  // ---- saving and deleting ----------------------------------------------
+
+  protected async save(): Promise<void> {
+    this.failure.set(null);
+    let doc: Record<string, unknown>;
+    try {
+      doc = this.mode() === 'source' ? (JSON.parse(this.sourceText()) as Record<string, unknown>) : this.document();
+    } catch (e) {
+      this.failure.set({ message: String((e as Error).message ?? e) });
+      return;
+    }
+    if (this.comment.trim()) doc['comment'] = this.comment.trim();
+    this.saving.set(true);
+    try {
+      const id = this.id();
+      const saved = id
+        ? await this.api.update(id, { ...doc, base_rev: this.baseRev() })
+        : await this.api.create(doc);
+      await this.properties.refresh().catch(() => undefined);
+      await this.router.navigate(['/entity', saved.id]);
+    } catch (e) {
+      this.failure.set(failure(e));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected async remove(): Promise<void> {
+    const id = this.id();
+    const rev = this.baseRev();
+    if (!id || rev === null) return;
+    if (!confirm(`Delete ${this.title()} (${id})? It can be restored from its page.`)) return;
+    this.failure.set(null);
+    this.saving.set(true);
+    try {
+      await this.api.remove(id, rev, this.deleteComment.trim() || undefined);
+      await this.router.navigate(['/entity', id]);
+    } catch (e) {
+      this.failure.set(failure(e));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected reload(): void {
+    void this.load(this.id(), this.kind());
+  }
+}
+
+/** A value the editor added but nobody filled in. */
+function blank(s: Snak): boolean {
+  switch (s.type) {
+    case 'somevalue':
+    case 'novalue':
+      return false;
+    case 'text':
+      return !s.text.trim();
+    case 'quantity':
+      return !s.amount.trim();
+    case 'globe_coordinate':
+      return Number.isNaN(s.lat) && Number.isNaN(s.lon);
+    default:
+      return !s.value.trim();
+  }
+}
+
+function parseJson(text: string, what: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new Error(`${what}: ${(e as Error).message}`);
+  }
+}
+
+function failure(e: unknown): Failure {
+  if (!(e instanceof ApiError)) return { message: String(e) };
+  const b = e.body as unknown as Record<string, unknown>;
+  return {
+    message: e.message,
+    violations: b['violations'] as Violation[] | undefined,
+    currentRev: e.status === 409 && typeof b['current_rev'] === 'number' ? (b['current_rev'] as number) : undefined,
+    linkedFrom: Array.isArray(b['linked_from']) ? (b['linked_from'] as string[]) : undefined,
+  };
+}
