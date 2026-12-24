@@ -40,6 +40,12 @@ export class App {
     return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
   });
 
+  /** When the session ends, as local time: "14:30". */
+  protected readonly endsAt = computed(() => {
+    const expires = this.settings.expires();
+    return expires ? new Date(expires).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  });
+
   /** The last five minutes. */
   protected readonly ending = computed(() => (this.left() ?? Infinity) < 5 * 60_000);
 
