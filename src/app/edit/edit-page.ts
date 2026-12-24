@@ -3,12 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
-import { langChain, pick } from '../core/format';
+import { langChain, pick, snakText } from '../core/format';
 import { Datatype, Entity, EntityKind, Rank, Snak, SnakMap, Statement, Violation } from '../core/models';
 import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
 import { EntityTabs } from '../pages/entity-tabs';
 import { FieldErrors, checkDraft, fieldOfPath } from './checks';
+import { Conflict, Side, describe, resolve } from './conflicts';
 import { PropertyAdd } from './property-add';
 import { SnakMapEditor } from './snak-map';
 import { ValueInput, emptyValue } from './value-input';
@@ -32,6 +33,10 @@ interface Failure {
   violations?: Violation[];
   /** 409 after someone else saved: their revision. */
   currentRev?: number;
+  /** 409 that could not be merged: the parts both sides changed. */
+  conflicts?: Conflict[];
+  /** The server's merge so far, with our side in each conflict. */
+  merged?: Record<string, unknown>;
   /** 409 on delete: who still links here. */
   linkedFrom?: string[];
 }
@@ -457,19 +462,23 @@ export class EditPage {
       await this.properties.refresh().catch(() => undefined);
       await this.router.navigate(['/entity', saved.id]);
     } catch (e) {
-      const f = failure(e);
-      this.failure.set(f);
-      // Show the server's findings next to the fields too.
-      const langs = this.terms().map((t) => t.lang);
-      const marked: FieldErrors = { ...this.errors() };
-      for (const v of f.violations ?? []) {
-        const field = fieldOfPath(v.path, langs);
-        if (field && !marked[field]) marked[field] = v.message;
-      }
-      this.errors.set(marked);
+      this.showFailure(failure(e));
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private showFailure(f: Failure): void {
+    this.failure.set(f);
+    this.choices.set((f.conflicts ?? []).map(() => 'ours'));
+    // Show the server's findings next to the fields too.
+    const langs = this.terms().map((t) => t.lang);
+    const marked: FieldErrors = { ...this.errors() };
+    for (const v of f.violations ?? []) {
+      const field = fieldOfPath(v.path, langs);
+      if (field && !marked[field]) marked[field] = v.message;
+    }
+    this.errors.set(marked);
   }
 
   protected async remove(): Promise<void> {
@@ -497,6 +506,49 @@ export class EditPage {
   /** This page, to come back to after signing in. */
   protected backUrl(): string {
     return this.router.url;
+  }
+
+  /** Which side to keep for each conflict of the last failed save. */
+  protected readonly choices = signal<Side[]>([]);
+
+  protected choose(i: number, side: Side): void {
+    this.choices.update((c) => c.map((x, j) => (j === i ? side : x)));
+  }
+
+  protected conflictName(path: string): string {
+    return describe(path, (id) => (this.labels()[id] ? `${this.labels()[id]} (${id})` : id));
+  }
+
+  /** A conflicting value in a few words. */
+  protected conflictValue(v: unknown): string {
+    if (v === undefined) return '(removed)';
+    if (typeof v !== 'object' || v === null) return String(v);
+    const terms = Object.fromEntries(Object.entries(this.labels()).map(([k, value]) => [k, { lang: '', value }]));
+    const o = v as Record<string, unknown>;
+    if (typeof o['type'] === 'string') return snakText(o as unknown as Snak, terms);
+    if (o['value'] && typeof o['value'] === 'object') {
+      const st = o as unknown as Statement;
+      return snakText(st.value, terms) + (st.rank && st.rank !== 'normal' ? ` (${st.rank})` : '');
+    }
+    return JSON.stringify(v);
+  }
+
+  /** Saves the server's merge with the chosen sides, on top of the current revision. */
+  protected async saveResolved(): Promise<void> {
+    const f = this.failure();
+    if (!f?.conflicts || !f.merged || !f.currentRev) return;
+    const doc = resolve(f.merged, f.conflicts, this.choices());
+    if (this.comment.trim()) doc['comment'] = this.comment.trim();
+    this.saving.set(true);
+    try {
+      const saved = await this.api.update(this.id()!, { ...doc, base_rev: f.currentRev });
+      await this.properties.refresh().catch(() => undefined);
+      await this.router.navigate(['/entity', saved.id]);
+    } catch (e) {
+      this.showFailure(failure(e));
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   protected reload(): void {
@@ -547,5 +599,7 @@ function failure(e: unknown): Failure {
     violations: b['violations'] as Violation[] | undefined,
     currentRev: e.status === 409 && typeof b['current_rev'] === 'number' ? (b['current_rev'] as number) : undefined,
     linkedFrom: Array.isArray(b['linked_from']) ? (b['linked_from'] as string[]) : undefined,
+    conflicts: Array.isArray(b['conflicts']) && b['conflicts'].length ? (b['conflicts'] as Conflict[]) : undefined,
+    merged: b['merged'] as Record<string, unknown> | undefined,
   };
 }

@@ -77,3 +77,10 @@ tr.err td { padding-top: 0; }
 @media (hover: none) { .sub-actions { opacity: 1; } }
 button.link.small { font-size: 0.85rem; }
 @media (max-width: 760px) { .sub { padding-left: 0; } }
+
+.conflicts { width: 100%; border-collapse: collapse; margin: 0.5rem 0; background: var(--surface); color: var(--ink); }
+.conflicts th, .conflicts td { text-align: left; vertical-align: top; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); font-size: 0.88rem; }
+.conflicts thead th { font-size: 0.8rem; color: var(--muted); }
+.conflicts tbody th { font-weight: 500; width: 30%; }
+.conflicts label { display: flex; gap: 0.4rem; align-items: baseline; overflow-wrap: anywhere; }
+.conflicts + p { display: flex; gap: 0.75rem; align-items: center; }

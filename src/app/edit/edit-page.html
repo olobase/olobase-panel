@@ -182,7 +182,26 @@
           }
         </ul>
       }
-      @if (f.currentRev) {
+      @if (f.conflicts && f.merged) {
+        <p>Someone saved revision {{ f.currentRev }} while you were editing. Everything else was merged;
+          these parts were changed on both sides. Choose which version to keep:</p>
+        <table class="conflicts">
+          <thead><tr><th></th><th>Yours</th><th>Theirs (revision {{ f.currentRev }})</th></tr></thead>
+          <tbody>
+            @for (c of f.conflicts; track $index; let i = $index) {
+              <tr>
+                <th scope="row">{{ conflictName(c.path) }}</th>
+                <td><label><input type="radio" [name]="'conflict-' + i" [checked]="choices()[i] === 'ours'" (change)="choose(i, 'ours')" />
+                  {{ conflictValue(c.ours) }}</label></td>
+                <td><label><input type="radio" [name]="'conflict-' + i" [checked]="choices()[i] === 'theirs'" (change)="choose(i, 'theirs')" />
+                  {{ conflictValue(c.theirs) }}</label></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p><button type="button" class="primary" (click)="saveResolved()" [disabled]="saving()">Save with these choices</button>
+          <a [routerLink]="['/entity', id(), 'history']" target="_blank">See what changed</a></p>
+      } @else if (f.currentRev) {
         <p>Someone saved revision {{ f.currentRev }} while you were editing.
           <a [routerLink]="['/entity', id(), 'history']" target="_blank">See what changed</a>, then
           <button type="button" class="link" (click)="reload()">start again from the latest version</button> (your changes here are lost).</p>
