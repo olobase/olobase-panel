@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, resource } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
@@ -29,12 +29,30 @@ interface Row {
     @if (history.error(); as err) {
       <div class="notice error">{{ message(err) }}</div>
     }
+    @if (total() > 1) {
+      <div class="compare">
+        <span class="muted">Choose two revisions with the circles, then</span>
+        <a class="button" [routerLink]="['/entity', id(), 'rev', pair().to]" [queryParams]="{ from: pair().from }">
+          Compare revision {{ pair().from }} with {{ pair().to }}
+        </a>
+      </div>
+    }
     @for (day of days(); track day.date) {
       <h3>{{ day.date }}</h3>
       <ol class="revisions">
         @for (row of day.rows; track row.revision.rev) {
           <li [class]="row.action">
             <div class="line">
+              @if (total() > 1) {
+                <span class="pick">
+                  <input type="radio" name="from" [attr.aria-label]="'Compare from revision ' + row.revision.rev"
+                    [checked]="fromRev() === row.revision.rev" [disabled]="row.revision.rev >= toRev()"
+                    (change)="fromRev.set(row.revision.rev)" />
+                  <input type="radio" name="to" [attr.aria-label]="'Compare to revision ' + row.revision.rev"
+                    [checked]="toRev() === row.revision.rev" [disabled]="row.revision.rev <= fromRev()"
+                    (change)="toRev.set(row.revision.rev)" />
+                </span>
+              }
               <span class="time">{{ time(row.revision.created_at) }}</span>
               <span class="action">{{ row.action }}</span>
               <a [routerLink]="['/entity', id(), 'rev', row.revision.rev]">rev {{ row.revision.rev }}</a>
@@ -76,6 +94,9 @@ interface Row {
     .revisions > li.create::before { border-color: var(--ok); background: var(--ok); }
     .revisions > li.delete::before { border-color: var(--danger); background: var(--danger); }
     .revisions > li.restore::before { border-color: var(--info); background: var(--info); }
+    .compare { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0 0 0.75rem; font-size: 0.9rem; }
+    .pick { display: inline-flex; gap: 0.15rem; }
+    .pick input { margin: 0; }
     .line { display: flex; flex-wrap: wrap; gap: 0 0.45rem; align-items: baseline; }
     .time { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); }
     .action { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); min-width: 3.6rem; }
@@ -108,6 +129,13 @@ export class HistoryPage {
     params: () => this.id(),
     loader: ({ params }) => this.api.history(params),
   });
+
+  private readonly revs = computed(() => this.history.value()?.revisions.map((r) => r.rev) ?? []);
+  protected readonly total = computed(() => this.revs().length);
+  /** The revisions to compare: by default the two newest. */
+  protected readonly toRev = linkedSignal(() => this.revs()[0] ?? 0);
+  protected readonly fromRev = linkedSignal(() => this.revs()[1] ?? 0);
+  protected readonly pair = computed(() => ({ from: this.fromRev(), to: this.toRev() }));
 
   /** The content of the newest revisions, to work out what each one changed. */
   private readonly contents = resource({

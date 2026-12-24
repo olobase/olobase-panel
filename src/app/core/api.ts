@@ -6,6 +6,7 @@ import {
   ApiErrorBody,
   ChangesPage,
   Entity,
+  EntityDiff,
   EntityKind,
   Health,
   ListPage,
@@ -66,6 +67,14 @@ export class Api {
 
   revision(id: string, rev: number): Promise<Entity & { revision: Revision }> {
     return this.get(`/entities/${encodeURIComponent(id)}/revisions/${rev}`);
+  }
+
+  /** What changed between two revisions; `from` defaults to the one before `to`. */
+  diff(id: string, to: number, from?: number, lang?: string): Promise<EntityDiff> {
+    const q = new URLSearchParams({ to: String(to) });
+    if (from !== undefined) q.set('from', String(from));
+    if (lang) q.set('lang', lang);
+    return this.get(`/entities/${encodeURIComponent(id)}/diff?${q}`);
   }
 
   /** The admin's user name and password → a session token (`POST /auth/login`). */

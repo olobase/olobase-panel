@@ -155,3 +155,23 @@ export interface Health {
   /** Whether the server has the admin password login. */
   login?: boolean;
 }
+
+/** One difference between two revisions (`GET /entities/{id}/diff`). */
+export interface DiffChange {
+  op: 'added' | 'removed' | 'changed';
+  /** E.g. `labels.de`, `statements.P2[0].qualifiers.P3[1]`. */
+  path: string;
+  property?: string;
+  statement?: string;
+  old?: unknown;
+  new?: unknown;
+}
+
+export interface EntityDiff {
+  id: string;
+  /** Absent when comparing with nothing (`from=0`). */
+  from?: Revision | null;
+  to: Revision;
+  changes: DiffChange[];
+  referenced_labels: Record<string, Term>;
+}
