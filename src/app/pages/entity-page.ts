@@ -1,0 +1,120 @@
+import { Component, computed, inject, input, resource } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+
+import { Api, ApiError } from '../core/api';
+import { langChain, pick } from '../core/format';
+import { Entity } from '../core/models';
+import { Settings } from '../core/settings';
+import { EntityView } from '../view/entity-view';
+import { EntityTabs } from './entity-tabs';
+
+const ID = /^[EPS][1-9]\d*$/;
+
+/**
+ * `/entity/:id`: the reading page. `:id` may also be a property key
+ * (`/entity/instance_of`), which redirects to the property.
+ */
+@Component({
+  selector: 'ob-entity-page',
+  imports: [RouterLink, EntityView, EntityTabs],
+  template: `
+    @if (page.isLoading() && !page.hasValue()) {
+      <p class="muted">Loading…</p>
+    } @else if (gone(); as g) {
+      <h1>{{ id() }}</h1>
+      <ob-entity-tabs [id]="id()" current="read" />
+      <div class="notice warn">
+        This {{ kindOf(id()) }} was deleted in revision {{ g.rev }}
+        @if (g.deleted_by) { by {{ g.deleted_by }} }.
+        Its <a [routerLink]="['/entity', id(), 'history']">history</a> can still be read.
+      </div>
+      @if (settings.canWrite()) {
+        <button (click)="restore(g.rev)" [disabled]="busy">Restore</button>
+      }
+      @if (error) { <div class="notice error">{{ error }}</div> }
+    } @else if (page.error(); as err) {
+      <h1>{{ id() }}</h1>
+      <div class="notice error">{{ message(err) }}</div>
+    } @else if (page.value(); as e) {
+      <h1>{{ title(e) }} <span class="id">({{ e.id }})</span></h1>
+      <ob-entity-tabs [id]="e.id" current="read" />
+      @for (w of e.warnings ?? []; track $index) {
+        <div class="notice warn">{{ w.message }} <span class="muted mono">{{ w.path }}</span></div>
+      }
+      <ob-entity-view [entity]="e" />
+      <p class="meta muted">Revision {{ e.rev }} · <a [href]="rdfUrl(e.id)" target="_blank">Turtle</a> · <a [href]="rdfUrl(e.id, 'jsonld')" target="_blank">JSON-LD</a></p>
+    }
+  `,
+  styles: `.meta { margin-top: 2rem; font-size: 0.85rem; }`,
+})
+export class EntityPage {
+  private readonly api = inject(Api);
+  private readonly router = inject(Router);
+  protected readonly settings = inject(Settings);
+
+  readonly id = input.required<string>();
+  protected busy = false;
+  protected error = '';
+
+  protected readonly page = resource({
+    params: () => ({ id: this.id(), lang: this.settings.lang() }),
+    loader: async ({ params }) => {
+      if (!ID.test(params.id)) {
+        // A key: find the property or schema it names.
+        const found = await this.api.search(params.id, { limit: 1 });
+        const hit = found.results.find((r) => r.match.type === 'key' && r.match.text === params.id);
+        if (hit) {
+          this.router.navigate(['/entity', hit.id], { replaceUrl: true });
+        }
+        throw new ApiError(404, { code: 'not_found', message: `Nothing has the ID or key “${params.id}”.` });
+      }
+      // All terms (for "In other languages"), plus referenced labels in the
+      // reader's language (`lang` would also reduce the terms to one).
+      const [entity, labelled] = await Promise.all([
+        this.api.entity(params.id, { check: true }),
+        this.api.entity(params.id, { resolve_labels: true, lang: params.lang }),
+      ]);
+      return { ...entity, referenced_labels: labelled.referenced_labels };
+    },
+  });
+
+  protected readonly gone = computed(() => {
+    const err = this.page.error();
+    if (err instanceof ApiError && err.status === 410) {
+      return { rev: Number(err.body["rev"]), deleted_by: err.body["deleted_by"] as string | undefined };
+    }
+    return null;
+  });
+
+  protected title(e: Entity): string {
+    return pick(e.labels, langChain(this.settings.lang()))?.value ?? e.key ?? e.id;
+  }
+
+  protected message(err: unknown): string {
+    return err instanceof ApiError ? err.message : String(err);
+  }
+
+  protected kindOf(id: string): string {
+    return id.startsWith('P') ? 'property' : id.startsWith('S') ? 'schema' : 'item';
+  }
+
+  protected rdfUrl(id: string, ext = 'ttl'): string {
+    return `${this.settings.server()}/entities/${id}.${ext}`;
+  }
+
+  protected async restore(rev: number): Promise<void> {
+    this.busy = true;
+    this.error = '';
+    try {
+      await this.api.restore(this.id(), rev);
+      this.page.reload();
+    } catch (e) {
+      this.error = this.message(e);
+      if (e instanceof ApiError && e.body.violations) {
+        this.error += ': ' + e.body.violations.map((v) => v.message).join('; ');
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+}

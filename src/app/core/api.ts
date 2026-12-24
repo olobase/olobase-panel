@@ -1,0 +1,141 @@
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+
+import {
+  ApiErrorBody,
+  ChangesPage,
+  Entity,
+  EntityKind,
+  Health,
+  ListPage,
+  Revision,
+  SearchPage,
+} from './models';
+import { Settings } from './settings';
+
+/** An API error with the server's `{ error: { code, message, … } }` body. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: ApiErrorBody['error'],
+  ) {
+    super(body.message);
+  }
+
+  get code(): string {
+    return this.body.code;
+  }
+}
+
+type Params = Record<string, string | number | boolean | undefined | null>;
+
+/**
+ * The Olobase REST API. The panel uses nothing else: no private endpoints,
+ * no database access (it is a client like any other).
+ */
+@Injectable({ providedIn: 'root' })
+export class Api {
+  private readonly http = inject(HttpClient);
+  private readonly settings = inject(Settings);
+
+  health(): Promise<Health> {
+    return this.get('/health');
+  }
+
+  entity(id: string, params: Params = {}): Promise<Entity> {
+    return this.get(`/entities/${encodeURIComponent(id)}`, params);
+  }
+
+  list(params: { kind?: EntityKind; type?: string; after?: string; limit?: number }): Promise<ListPage> {
+    return this.get('/entities', { lang: this.settings.lang(), ...params });
+  }
+
+  search(q: string, params: { kind?: EntityKind; limit?: number; offset?: number } = {}): Promise<SearchPage> {
+    return this.get('/search', { q, lang: this.settings.lang(), ...params });
+  }
+
+  recentChanges(params: { kind?: EntityKind; before?: number; limit?: number } = {}): Promise<ChangesPage> {
+    return this.get('/recent-changes', { lang: this.settings.lang(), ...params });
+  }
+
+  history(id: string): Promise<{ id: string; revisions: Revision[] }> {
+    return this.get(`/entities/${encodeURIComponent(id)}/history`);
+  }
+
+  revision(id: string, rev: number): Promise<Entity & { revision: Revision }> {
+    return this.get(`/entities/${encodeURIComponent(id)}/revisions/${rev}`);
+  }
+
+  create(doc: object): Promise<Entity> {
+    return this.send('POST', '/entities', doc);
+  }
+
+  update(id: string, doc: object): Promise<Entity> {
+    return this.send('PUT', `/entities/${encodeURIComponent(id)}`, doc);
+  }
+
+  remove(id: string, baseRev: number, comment?: string): Promise<{ id: string; rev: number }> {
+    return this.send('DELETE', `/entities/${encodeURIComponent(id)}`, undefined, {
+      base_rev: baseRev,
+      comment,
+    });
+  }
+
+  restore(id: string, baseRev: number, comment?: string): Promise<Entity> {
+    return this.send('POST', `/entities/${encodeURIComponent(id)}/restore`, undefined, {
+      base_rev: baseRev,
+      comment,
+    });
+  }
+
+  private get<T>(path: string, params: Params = {}): Promise<T> {
+    return this.request<T>('GET', path, undefined, params);
+  }
+
+  private send<T>(method: string, path: string, body?: object, params: Params = {}): Promise<T> {
+    return this.request<T>(method, path, body, params);
+  }
+
+  private async request<T>(method: string, path: string, body: object | undefined, params: Params): Promise<T> {
+    let httpParams = new HttpParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') {
+        httpParams = httpParams.set(k, String(v));
+      }
+    }
+    const headers: Record<string, string> = {};
+    const token = this.settings.token();
+    if (token && method !== 'GET') {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    try {
+      return await firstValueFrom(
+        this.http.request<T>(method, this.settings.server() + path, {
+          body,
+          headers,
+          params: httpParams,
+        }),
+      );
+    } catch (e) {
+      throw toApiError(e);
+    }
+  }
+}
+
+function toApiError(e: unknown): ApiError {
+  if (e instanceof HttpErrorResponse) {
+    const body = e.error as Partial<ApiErrorBody> | null;
+    if (body && typeof body === 'object' && body.error) {
+      return new ApiError(e.status, body.error);
+    }
+    if (e.status === 0) {
+      return new ApiError(0, {
+        code: 'unreachable',
+        message: 'The server cannot be reached. Check the address in Settings, and that the server allows this origin (OLOBASE_CORS_ORIGINS).',
+      });
+    }
+    return new ApiError(e.status, { code: 'http_error', message: e.message });
+  }
+  return new ApiError(0, { code: 'unknown', message: String(e) });
+}

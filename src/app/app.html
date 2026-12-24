@@ -1,0 +1,26 @@
+<header class="top">
+  <a class="brand" routerLink="/">
+    <img src="brand/amblem.svg" alt="" width="32" height="32" />
+    <span>Olobase</span>
+  </a>
+  <ob-search-box />
+  <a class="connection" routerLink="/settings" [title]="settings.server()">
+    <span class="dot" [class.write]="settings.canWrite()"></span>
+    {{ settings.canWrite() ? 'Editing' : 'Read only' }}
+  </a>
+</header>
+
+<div class="frame">
+  <nav class="side" aria-label="Main">
+    <a routerLink="/" routerLinkActive="current" [routerLinkActiveOptions]="{ exact: true }">Recent changes</a>
+    <h2>Browse</h2>
+    <a routerLink="/items" routerLinkActive="current">Items</a>
+    <a routerLink="/properties" routerLinkActive="current">Properties</a>
+    <a routerLink="/schemas" routerLinkActive="current">Schemas</a>
+    <h2>Tools</h2>
+    <a routerLink="/settings" routerLinkActive="current">Settings</a>
+  </nav>
+  <main>
+    <router-outlet />
+  </main>
+</div>

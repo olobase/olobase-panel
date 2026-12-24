@@ -1,0 +1,26 @@
+:host { display: block; flex: 1; max-width: 36rem; }
+.search { position: relative; }
+input {
+  width: 100%;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font: inherit;
+  background: #fff;
+}
+input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+.suggestions {
+  position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 10;
+  margin: 0; padding: 0; list-style: none;
+  background: #fff; border: 1px solid var(--line-strong); border-radius: 4px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+}
+li {
+  display: grid; grid-template-columns: 1fr auto; gap: 0 0.5rem;
+  padding: 0.4rem 0.7rem; cursor: pointer;
+}
+li.active, li:hover { background: var(--accent-soft); }
+.label { font-weight: 500; }
+.id { color: var(--muted); font-size: 0.85em; }
+.matched, .desc { grid-column: 1 / -1; color: var(--muted); font-size: 0.85em; }
+.matched::before { content: '↳ '; }

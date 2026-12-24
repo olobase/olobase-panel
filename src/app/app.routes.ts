@@ -1,0 +1,22 @@
+import { Routes } from '@angular/router';
+
+import { EntityPage } from './pages/entity-page';
+import { HistoryPage } from './pages/history-page';
+import { ListPage } from './pages/list-page';
+import { RecentChangesPage } from './pages/recent-changes-page';
+import { RevisionPage } from './pages/revision-page';
+import { SearchPage } from './pages/search-page';
+import { SettingsPage } from './pages/settings-page';
+
+export const routes: Routes = [
+  { path: '', component: RecentChangesPage, title: 'Recent changes · Olobase' },
+  { path: 'items', component: ListPage, data: { kind: 'item' }, title: 'Items · Olobase' },
+  { path: 'properties', component: ListPage, data: { kind: 'property' }, title: 'Properties · Olobase' },
+  { path: 'schemas', component: ListPage, data: { kind: 'schema' }, title: 'Schemas · Olobase' },
+  { path: 'search', component: SearchPage, title: 'Search · Olobase' },
+  { path: 'settings', component: SettingsPage, title: 'Settings · Olobase' },
+  { path: 'entity/:id', component: EntityPage, title: 'Olobase' },
+  { path: 'entity/:id/history', component: HistoryPage, title: 'History · Olobase' },
+  { path: 'entity/:id/rev/:rev', component: RevisionPage, title: 'Revision · Olobase' },
+  { path: '**', redirectTo: '' },
+];
