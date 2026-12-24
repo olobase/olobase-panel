@@ -42,10 +42,17 @@ const ID = /^[EPS][1-9]\d*$/;
         <div class="notice warn">{{ w.message }} <span class="muted mono">{{ w.path }}</span></div>
       }
       <ob-entity-view [entity]="e" />
-      <p class="meta muted">Revision {{ e.rev }} · <a [href]="rdfUrl(e.id)" target="_blank">Turtle</a> · <a [href]="rdfUrl(e.id, 'jsonld')" target="_blank">JSON-LD</a></p>
+      <p class="meta muted">
+        Revision {{ e.rev }} · Download as
+        @for (f of formats; track f.ext; let last = $last) {<a [href]="rdfUrl(e.id, f.ext)" target="_blank">{{ f.name }}</a>@if (!last) {<span class="sep">·</span>}}
+      </p>
     }
   `,
-  styles: `.meta { margin-top: 2rem; font-size: 0.85rem; }`,
+  styles: `
+    .meta { margin-top: 2rem; font-size: 0.85rem; }
+    .meta a { margin-left: 0.3em; }
+    .sep { margin-left: 0.3em; }
+  `,
 })
 export class EntityPage {
   private readonly api = inject(Api);
@@ -98,8 +105,17 @@ export class EntityPage {
     return id.startsWith('P') ? 'property' : id.startsWith('S') ? 'schema' : 'item';
   }
 
-  protected rdfUrl(id: string, ext = 'ttl'): string {
-    return `${this.settings.server()}/entities/${id}.${ext}`;
+  /** The server's formats; an empty extension is the JSON document. */
+  protected readonly formats = [
+    { name: 'JSON', ext: '' },
+    { name: 'Turtle', ext: 'ttl' },
+    { name: 'N-Triples', ext: 'nt' },
+    { name: 'RDF/XML', ext: 'rdf' },
+    { name: 'JSON-LD', ext: 'jsonld' },
+  ];
+
+  protected rdfUrl(id: string, ext: string): string {
+    return `${this.settings.server()}/entities/${id}${ext ? '.' + ext : ''}`;
   }
 
   protected async restore(rev: number): Promise<void> {
