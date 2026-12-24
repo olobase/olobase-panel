@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
@@ -10,6 +10,7 @@ import { Settings } from '../core/settings';
 import { EntityTabs } from '../pages/entity-tabs';
 import { FieldErrors, checkDraft, fieldOfPath } from './checks';
 import { Conflict, Side, describe, resolve } from './conflicts';
+import { FormSchema, applicable, expectations, toFormSchema, typeProperty } from './schema-form';
 import { PropertyAdd } from './property-add';
 import { SnakMapEditor } from './snak-map';
 import { ValueInput, emptyValue } from './value-input';
@@ -107,9 +108,40 @@ export class EditPage {
     const row = chain.map((l) => this.terms().find((t) => t.lang === l && t.label.trim())).find(Boolean);
     return row?.label ?? this.id() ?? '';
   });
-  protected readonly statementKeys = computed(() => Object.keys(this.statements()));
+  /** Every schema, for items: they say which fields the form shows. */
+  protected readonly schemas = signal<FormSchema[]>([]);
+  /** The schemas that apply to the item, from its type statements. */
+  protected readonly applicableSchemas = computed(() =>
+    this.entityKind() === 'item' ? applicable(this.schemas(), this.statements()) : [],
+  );
+  /** What the applicable schemas expect, by property key, in form order. */
+  protected readonly expected = computed(() => expectations(this.applicableSchemas()));
+  /** The type property, e.g. `instance_of`; known once a schema is loaded. */
+  protected readonly typeKey = computed(() => typeProperty(this.schemas()));
+  /** Properties already given an empty slot from a schema (not again after removal). */
+  private seeded = new Set<string>();
+
+  /** The type first, then schema fields in schema order, then the rest. */
+  protected readonly statementKeys = computed(() => {
+    const present = Object.keys(this.statements());
+    const t = this.typeKey();
+    const first = [...(t ? [t] : []), ...this.expected().keys()].filter((p, i, all) => present.includes(p) && all.indexOf(p) === i);
+    return [...first, ...present.filter((p) => !first.includes(p))];
+  });
 
   constructor() {
+    // A schema applies (on load, or after choosing a type): give each of its
+    // fields an empty value to fill in. Empty values are not saved.
+    effect(() => {
+      const fields = [...this.expected().keys()];
+      untracked(() => {
+        for (const p of fields) {
+          if (this.seeded.has(p)) continue;
+          this.seeded.add(p);
+          if (!this.statements()[p]?.length) this.addValue(p);
+        }
+      });
+    });
     effect(() => {
       const id = this.id();
       const kind = this.kind();
@@ -129,6 +161,8 @@ export class EditPage {
     this.mode.set('form');
     try {
       await this.properties.ensure();
+      this.seeded = new Set();
+      void this.loadSchemas();
       if (id) {
         // The document as stored: with `lang` the server would leave out the
         // other languages' terms, and saving would then delete them. Labels
@@ -148,6 +182,46 @@ export class EditPage {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  private async loadSchemas(): Promise<void> {
+    try {
+      const page = await this.api.list({ kind: 'schema', limit: 200 });
+      const docs = await Promise.all(
+        page.entities.map((e) => this.api.entity(e.id, { resolve_labels: true, lang: this.settings.lang() })),
+      );
+      const chain = langChain(this.settings.lang());
+      this.schemas.set(docs.map((d) => toFormSchema(d, pick(d.labels, chain)?.value ?? d.key ?? d.id)));
+      // Type labels for the type picker and the type values.
+      const named = Object.fromEntries(
+        docs.flatMap((d) => Object.entries(d.referenced_labels ?? {}).map(([k, t]) => [k, t.value])),
+      );
+      this.labels.update((l) => ({ ...named, ...l }));
+    } catch {
+      this.schemas.set([]);
+    }
+  }
+
+  /** New item: start from a schema, by setting the type it applies to. */
+  protected chooseSchema(id: string): void {
+    const s = this.schemas().find((x) => x.id === id);
+    const [typeKey, types] = Object.entries(s?.appliesTo ?? {})[0] ?? [];
+    if (!typeKey || !types?.length) return;
+    this.seeded.add(typeKey);
+    this.statements.update((all) => ({
+      ...all,
+      [typeKey]: [...(all[typeKey] ?? []).filter((x) => x.value.type !== 'item' || x.value.value), { rank: 'normal', value: { type: 'item', value: types[0] } }],
+    }));
+  }
+
+  /** "required · one value · Event" for a property the schemas expect. */
+  protected expectation(p: string) {
+    return this.expected().get(p);
+  }
+
+  /** A required field still without a value. */
+  protected missing(p: string): boolean {
+    return !!this.expected().get(p)?.required && (this.statements()[p] ?? []).every((s) => blank(s.value));
   }
 
   /** Puts a document into the form. */

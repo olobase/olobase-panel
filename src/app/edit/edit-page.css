@@ -84,3 +84,11 @@ button.link.small { font-size: 0.85rem; }
 .conflicts tbody th { font-weight: 500; width: 30%; }
 .conflicts label { display: flex; gap: 0.4rem; align-items: baseline; overflow-wrap: anywhere; }
 .conflicts + p { display: flex; gap: 0.75rem; align-items: center; }
+
+.schema-note { margin: 0 0 0.6rem; }
+.schema-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; }
+.expect { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.15rem; }
+.expect > span { padding: 0 0.35rem; border-radius: 3px; background: var(--chip); }
+.expect > .muted { background: none; padding: 0; }
+.expect .req { background: var(--warn-bg); color: var(--warn-ink); }
+.group.missing .prop strong { color: var(--warn-ink); }

@@ -90,13 +90,40 @@
     @if (entityKind() !== 'schema') {
       <section>
         <h2>Statements</h2>
+        @if (entityKind() === 'item' && schemas().length) {
+          @if (applicableSchemas().length) {
+            <p class="schema-note muted small">
+              Fields from {{ applicableSchemas().length === 1 ? 'the schema' : 'the schemas' }}
+              @for (s of applicableSchemas(); track s.id; let last = $last) {
+                <a [routerLink]="['/entity', s.id]" target="_blank">{{ s.label }}</a>@if (!last) {, }
+              }
+              come first. Empty fields are not saved; missing ones are only warnings.
+            </p>
+          } @else if (creating()) {
+            <div class="schema-pick">
+              <label for="schema-pick">What is it?</label>
+              <select id="schema-pick" (change)="chooseSchema($any($event.target).value)">
+                <option value="" selected>Choose a type to get its fields…</option>
+                @for (s of schemas(); track s.id) { <option [value]="s.id">{{ s.label }}</option> }
+              </select>
+              <span class="muted small">or add statements freely below.</span>
+            </div>
+          }
+        }
         @for (p of statementKeys(); track p) {
-          <div class="group">
+          <div class="group" [class.missing]="missing(p)">
             <div class="prop">
               <strong>{{ propertyLabel(p) }}</strong>
               <code class="small">{{ p }}</code>
               <span class="muted small">{{ datatypeOf(p) }}</span>
               @if (isNew(p)) { <span class="new small">new property</span> }
+              @if (expectation(p); as x) {
+                <span class="expect small" [title]="'Expected by ' + x.schemas.join(', ')">
+                  @if (x.required) { <span class="req">required</span> }
+                  @if (!x.multiple) { <span>one value</span> }
+                  <span class="muted">{{ x.schemas.join(', ') }}</span>
+                </span>
+              }
             </div>
             <div class="values">
               @for (s of statements()[p]; track $index; let i = $index) {
