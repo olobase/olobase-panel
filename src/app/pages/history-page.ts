@@ -1,41 +1,107 @@
-import { Component, inject, input, resource } from '@angular/core';
+import { Component, computed, inject, input, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
-import { formatDateTime } from '../core/format';
+import { Action, Difference, actions, changes, isStatement } from '../core/changes';
+import { langChain, pick } from '../core/format';
+import { Entity, Revision } from '../core/models';
+import { Settings } from '../core/settings';
 import { EntityTabs } from './entity-tabs';
 
-/** `/entity/:id/history`: every revision, newest first. */
+/** How many revisions get a change summary (each needs the revision's content). */
+const SUMMARISED = 50;
+
+interface Row {
+  revision: Revision;
+  action: Action;
+  latest: boolean;
+  /** `undefined` while the content is not loaded, or past {@link SUMMARISED}. */
+  changes?: Difference[];
+}
+
+/** `/entity/:id/history`: every revision, newest first, grouped by day, with what changed. */
 @Component({
   selector: 'ob-history-page',
   imports: [RouterLink, EntityTabs],
   template: `
-    <h1>History <span class="id">({{ id() }})</span></h1>
+    <h1>{{ title() ?? id() }} <span class="id">· history</span></h1>
     <ob-entity-tabs [id]="id()" current="history" />
     @if (history.error(); as err) {
       <div class="notice error">{{ message(err) }}</div>
     }
-    <ul class="revisions">
-      @for (r of history.value()?.revisions ?? []; track r.rev) {
-        <li>
-          <a [routerLink]="['/entity', id(), 'rev', r.rev]">{{ when(r.created_at) }}</a>
-          <span class="muted">· rev {{ r.rev }} ·</span>
-          {{ r.author_name ?? r.author }}
-          @if (r.deleted) { <strong class="deleted">deleted</strong> }
-          @if (r.comment) { <span class="comment">({{ r.comment }})</span> }
-        </li>
-      }
-    </ul>
+    @for (day of days(); track day.date) {
+      <h3>{{ day.date }}</h3>
+      <ol class="revisions">
+        @for (row of day.rows; track row.revision.rev) {
+          <li [class]="row.action">
+            <div class="line">
+              <span class="time">{{ time(row.revision.created_at) }}</span>
+              <span class="action">{{ row.action }}</span>
+              <a [routerLink]="['/entity', id(), 'rev', row.revision.rev]">rev {{ row.revision.rev }}</a>
+              @if (row.latest) { <span class="latest">current</span> }
+              <span class="muted">·</span>
+              <span class="author">{{ row.revision.author_name ?? row.revision.author }}</span>
+              @if (row.revision.comment) { <span class="comment">“{{ row.revision.comment }}”</span> }
+            </div>
+            @if (row.changes; as list) {
+              @if (row.action === 'restore') {
+                <p class="summary muted">Brought back as it was before the deletion.</p>
+              } @else if (row.action === 'edit') {
+                <ul class="diff">
+                  @for (c of list; track $index) {
+                    <li [class]="c.type">
+                      <span class="sign">{{ sign(c) }}</span>{{ c.what }}@if (c.detail) {<span class="detail">{{ c.detail }}</span>}
+                    </li>
+                  } @empty {
+                    <li class="none">no visible changes</li>
+                  }
+                </ul>
+              } @else if (row.action === 'create') {
+                <p class="summary muted">{{ created(list) }}</p>
+              }
+            }
+          </li>
+        }
+      </ol>
+    }
   `,
   styles: `
-    .revisions { list-style: none; padding: 0; margin: 0; }
-    .revisions li { padding: 0.3rem 0; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0 0.4rem; }
+    .revisions { list-style: none; padding: 0; margin: 0 0 1rem 0.3rem; border-left: 2px solid var(--line); }
+    .revisions > li { position: relative; padding: 0.45rem 0 0.55rem 1.1rem; }
+    .revisions > li::before {
+      content: ''; position: absolute; left: -7px; top: 0.85rem;
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #fff; border: 2px solid var(--line-strong);
+    }
+    .revisions > li.create::before { border-color: #2e7d32; background: #2e7d32; }
+    .revisions > li.delete::before { border-color: var(--danger); background: var(--danger); }
+    .revisions > li.restore::before { border-color: #1565c0; background: #1565c0; }
+    .line { display: flex; flex-wrap: wrap; gap: 0 0.45rem; align-items: baseline; }
+    .time { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); }
+    .action { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); min-width: 3.6rem; }
+    li.create .action { color: #2e7d32; }
+    li.delete .action { color: var(--danger); }
+    li.restore .action { color: #1565c0; }
+    .latest { font-size: 0.72rem; padding: 0 0.4rem; border-radius: 3px; background: var(--accent-soft); color: var(--ink); }
+    .author { font-weight: 500; }
     .comment { color: var(--muted); font-style: italic; }
-    .deleted { color: var(--danger); font-weight: 500; }
+    .summary { margin: 0.2rem 0 0; font-size: 0.88rem; }
+    .diff { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0; margin: 0.35rem 0 0; }
+    .diff li { font-size: 0.82rem; padding: 0.05rem 0.45rem; border-radius: 3px; border: 1px solid var(--line); background: #fafafa; }
+    .diff .sign { font-family: var(--font-mono); font-weight: 600; margin-right: 0.3em; }
+    .diff .detail { color: var(--muted); margin-left: 0.35em; }
+    .diff .added { border-color: #b7dfb9; background: #eef8ee; }
+    .diff .added .sign { color: #2e7d32; }
+    .diff .removed { border-color: #f1c0bd; background: #fdf0ef; }
+    .diff .removed .sign { color: var(--danger); }
+    .diff .changed { border-color: #ecd9a0; background: #fdf7e6; }
+    .diff .changed .sign { color: #8a6500; }
+    .diff .none { color: var(--muted); font-style: italic; border-style: dashed; }
   `,
 })
 export class HistoryPage {
   private readonly api = inject(Api);
+  private readonly settings = inject(Settings);
   readonly id = input.required<string>();
 
   protected readonly history = resource({
@@ -43,7 +109,67 @@ export class HistoryPage {
     loader: ({ params }) => this.api.history(params),
   });
 
-  protected when = formatDateTime;
+  /** The content of the newest revisions, to work out what each one changed. */
+  private readonly contents = resource({
+    params: () => this.history.value(),
+    loader: async ({ params }) => {
+      const wanted = params.revisions.slice(0, SUMMARISED + 1);
+      const loaded = await Promise.all(wanted.map((r) => this.api.revision(params.id, r.rev).catch(() => undefined)));
+      const byRev = new Map<number, Entity>();
+      loaded.forEach((e, i) => e && byRev.set(wanted[i].rev, e));
+      return byRev;
+    },
+  });
+
+  /** For the heading; a deleted entity answers 410, then the ID is shown. */
+  private readonly current = resource({
+    params: () => this.id(),
+    loader: ({ params }) => this.api.entity(params).catch(() => undefined),
+  });
+
+  protected readonly title = computed(() => {
+    const e = this.current.value();
+    return e && (pick(e.labels, langChain(this.settings.lang()))?.value ?? e.key);
+  });
+
+  protected readonly days = computed(() => {
+    const revisions = this.history.value()?.revisions ?? [];
+    const acts = actions(revisions);
+    const content = this.contents.value();
+    const out: { date: string; rows: Row[] }[] = [];
+    revisions.forEach((r, i) => {
+      let diff: Difference[] | undefined;
+      const after = content?.get(r.rev);
+      if (after && i < SUMMARISED) {
+        const prior = revisions[i + 1];
+        const before = prior ? content?.get(prior.rev) : undefined;
+        if (!prior || before) diff = changes(before, after);
+      }
+      const date = new Date(r.created_at).toLocaleDateString(undefined, { dateStyle: 'long' });
+      if (out.at(-1)?.date !== date) out.push({ date, rows: [] });
+      out.at(-1)!.rows.push({ revision: r, action: acts.get(r.rev) ?? 'edit', latest: i === 0 && !r.deleted, changes: diff });
+    });
+    return out;
+  });
+
+  protected time(iso: string): string {
+    return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+
+  protected sign(c: Difference): string {
+    return c.type === 'added' ? '+' : c.type === 'removed' ? '−' : '~';
+  }
+
+  /** One line for a first revision: what the entity started with. */
+  protected created(list: Difference[]): string {
+    const plural = (n: number, one: string, many: string) => (n ? `${n} ${n > 1 ? many : one}` : '');
+    const parts = [
+      plural(list.filter((c) => c.what === 'label').length, 'label', 'labels'),
+      plural(list.filter((c) => c.what === 'description').length, 'description', 'descriptions'),
+      plural(list.filter(isStatement).length, 'property', 'properties'),
+    ].filter(Boolean);
+    return parts.length ? `Created with ${parts.join(', ')}.` : 'Created.';
+  }
 
   protected message(err: unknown): string {
     return err instanceof ApiError ? err.message : String(err);
