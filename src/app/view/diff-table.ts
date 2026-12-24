@@ -86,11 +86,11 @@ const TERM_NAMES: Record<string, string> = { labels: 'Labels', descriptions: 'De
     </ng-template>
   `,
   styles: `
-    .diff-table { width: 100%; border-collapse: collapse; margin: 0.75rem 0 1.25rem; font-size: 0.9rem; }
+    .diff-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0.75rem 0 1.25rem; font-size: 0.9rem; }
     .diff-table th, .diff-table td { text-align: left; vertical-align: top; padding: 0.35rem 0.55rem; border-bottom: 1px solid var(--line); }
     .diff-table thead th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
     .diff-table .part { width: 12rem; font-weight: normal; color: var(--ink-soft); }
-    .diff-table td { width: calc(50% - 6rem); overflow-wrap: anywhere; }
+    .diff-table td { overflow-wrap: anywhere; }
     .group th { background: var(--chip); font-weight: 600; font-size: 0.85rem; }
     .removed .old, .changed .old { background: var(--rem-bg); }
     .added .new, .changed .new { background: var(--add-bg); }

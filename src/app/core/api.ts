@@ -102,6 +102,15 @@ export class Api {
     });
   }
 
+  /** The content of revision `toRev` as a new revision. */
+  revert(id: string, toRev: number, baseRev: number, comment?: string): Promise<Entity> {
+    return this.send('POST', `/entities/${encodeURIComponent(id)}/revert`, {
+      to_rev: toRev,
+      base_rev: baseRev,
+      comment: comment || undefined,
+    });
+  }
+
   restore(id: string, baseRev: number, comment?: string): Promise<Entity> {
     return this.send('POST', `/entities/${encodeURIComponent(id)}/restore`, undefined, {
       base_rev: baseRev,

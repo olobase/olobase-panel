@@ -1,9 +1,9 @@
-import { Component, computed, inject, input, resource } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, inject, input, resource, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { formatDateTime, langChain, pick } from '../core/format';
-import { Entity } from '../core/models';
+import { Entity, EntityDiff } from '../core/models';
 import { Settings } from '../core/settings';
 import { DiffTable } from '../view/diff-table';
 import { EntityView } from '../view/entity-view';
@@ -50,11 +50,35 @@ import { EntityTabs } from './entity-tabs';
         </h2>
         <ob-diff-table [changes]="d.changes" [labels]="d.referenced_labels" />
       }
+      @if (canRevert()) {
+        <section class="revert">
+          @if (!preview()) {
+            <button (click)="showPreview()" [disabled]="busy()">Revert to this revision…</button>
+            <span class="muted">Brings this content back as a new revision. Nothing in the history is lost.</span>
+          } @else {
+            <h2>Revert to revision {{ rev() }}</h2>
+            <p class="muted">These changes will be made to the current version (revision {{ p.current?.rev }}):</p>
+            <ob-diff-table [changes]="preview()!.changes" [labels]="preview()!.referenced_labels" />
+            <label>Comment <input [value]="comment()" (input)="comment.set($any($event.target).value)"
+              [placeholder]="'Revert to revision ' + rev()" maxlength="500" /></label>
+            <div class="actions">
+              <button class="primary" (click)="revert()" [disabled]="busy() || !preview()!.changes.length">Revert</button>
+              <button (click)="preview.set(undefined)" [disabled]="busy()">Cancel</button>
+            </div>
+          }
+          @if (revertError(); as e) { <div class="notice error">{{ e }}</div> }
+        </section>
+      }
       <ob-entity-view [entity]="p.entity" />
     }
   `,
   styles: `
     .steps { display: flex; justify-content: space-between; gap: 1rem; margin: 0 0 0.75rem; font-size: 0.9rem; }
+    .revert { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 1rem 0; padding: 0.75rem; border: 1px solid var(--line); border-radius: 4px; }
+    .revert h2 { font-size: 1rem; margin: 0; width: 100%; }
+    .revert p, .revert ob-diff-table, .revert label, .revert .notice { width: 100%; margin: 0; }
+    .revert label input { width: 100%; margin-top: 0.25rem; }
+    .revert .actions { display: flex; gap: 0.5rem; }
     .diff-title { font-size: 1rem; margin: 1rem 0 0; }
   `,
 })
@@ -63,6 +87,48 @@ export class RevisionPage {
   private readonly settings = inject(Settings);
   readonly id = input.required<string>();
   readonly rev = input.required<string>();
+  private readonly router = inject(Router);
+
+  protected readonly busy = signal(false);
+  protected readonly preview = signal<EntityDiff | undefined>(undefined);
+  protected readonly comment = signal('');
+  protected readonly revertError = signal('');
+
+  /** Signed in, the entity exists, and this is not its current revision. */
+  protected readonly canRevert = computed(() => {
+    const p = this.page.value();
+    return this.settings.canWrite() && !!p?.current && p.current.rev !== Number(this.rev());
+  });
+
+  protected async showPreview(): Promise<void> {
+    const current = this.page.value()?.current;
+    if (!current) return;
+    this.busy.set(true);
+    this.revertError.set('');
+    try {
+      this.preview.set(await this.api.diff(this.id(), Number(this.rev()), current.rev, this.settings.lang()));
+    } catch (e) {
+      this.revertError.set(this.message(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async revert(): Promise<void> {
+    const current = this.page.value()?.current;
+    if (!current) return;
+    this.busy.set(true);
+    this.revertError.set('');
+    try {
+      await this.api.revert(this.id(), Number(this.rev()), current.rev, this.comment().trim());
+      await this.router.navigate(['/entity', this.id()]);
+    } catch (e) {
+      this.revertError.set(this.message(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   /** `?from=3`: compare with that revision instead of the one before. */
   readonly from = input<string>();
 
@@ -103,6 +169,8 @@ export class RevisionPage {
 
 
   protected message(err: unknown): string {
-    return err instanceof ApiError ? err.message : String(err);
+    if (!(err instanceof ApiError)) return String(err);
+    const v = err.body.violations?.map((x) => `${x.path}: ${x.message}`) ?? [];
+    return [err.message, ...v].join(' · ');
   }
 }
