@@ -1,5 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 
+import { siteConfig } from './site-config';
+
 const STORAGE_KEY = 'olobase-panel';
 
 interface Stored {
@@ -88,7 +90,7 @@ export function effectiveTheme(theme: Theme): 'light' | 'dark' {
 }
 
 function load(): Stored {
-  const fallback: Stored = { server: 'http://localhost:8080', token: '', lang: 'en', who: '', expires: '', theme: 'light' };
+  const fallback: Stored = { server: siteConfig().server, token: '', lang: 'en', who: '', expires: '', theme: 'light' };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;

@@ -25,6 +25,20 @@ Open **Settings** in the panel to set the server URL (default
 language. Settings are kept in the browser's local storage. Without a token the
 panel is read-only.
 
+## Docker
+
+The image builds the panel and serves it with nginx on port 8080. The API
+address is given at start and written to `config.json`:
+
+```sh
+docker build -t olobase-panel .
+docker run -p 8081:8080 -e OLOBASE_API_URL=https://data.example.org olobase-panel
+```
+
+The Olobase setup wizard (`setup.sh` in the olobase repository) builds and
+starts it for you. A server chosen in the panel's Settings overrides
+`config.json` for that browser.
+
 ## Build
 
 ```sh
