@@ -52,11 +52,33 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
       </tbody>
     </table>
     @if (next()) { <p><button (click)="load(false)" [disabled]="loading()">Show more</button></p> }
+    @if (settings.canWrite() && entries().length) {
+      <details class="delete-zone" (toggle)="phrase.set(''); wipeError.set('')">
+        <summary>Delete all {{ plural() }}…</summary>
+        <p>
+          Every {{ kind() }} is deleted at once. Each one keeps its history and can be restored
+          one by one from its page, but there is no undo for all of them together.
+        </p>
+        <label for="phrase">Type <code>{{ confirmText() }}</code> to confirm</label>
+        <div class="confirm">
+          <input id="phrase" [value]="phrase()" (input)="phrase.set($any($event.target).value)" autocomplete="off" />
+          <button class="danger" (click)="wipe()" [disabled]="phrase() !== confirmText() || wiping()">
+            Delete all {{ plural() }}
+          </button>
+        </div>
+        @if (wipeError()) { <div class="notice error">{{ wipeError() }}</div> }
+      </details>
+    }
+    @if (wiped()) { <div class="notice">{{ wiped() }}</div> }
   `,
   styles: `
     .head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
     .filter { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 1rem; }
     .filter label { margin: 0; }
+    .delete-zone { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+    .delete-zone summary { color: var(--danger); cursor: pointer; font-size: 0.92rem; }
+    .confirm { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .confirm input { max-width: 20rem; }
   `,
 })
 export class ListPage {
@@ -72,11 +94,44 @@ export class ListPage {
   /** The type the filter resolved to, shown above the list. */
   protected readonly typeShown = signal<{ id: string; label: string } | null>(null);
 
+  protected readonly phrase = signal('');
+  protected readonly wiping = signal(false);
+  protected readonly wipeError = signal('');
+  protected readonly wiped = signal('');
+
+  protected plural(): string {
+    return TITLES[this.kind()].toLowerCase();
+  }
+
+  protected confirmText(): string {
+    return `delete all ${this.plural()}`;
+  }
+
+  protected async wipe(): Promise<void> {
+    this.wiping.set(true);
+    this.wipeError.set('');
+    try {
+      const r = await this.api.deleteAll(this.kind(), this.phrase());
+      this.phrase.set('');
+      this.wiped.set(`${r.deleted} ${r.deleted === 1 ? this.kind() : this.plural()} deleted.`);
+      await this.load(true);
+    } catch (e) {
+      let text = e instanceof ApiError ? e.message : String(e);
+      if (e instanceof ApiError && e.body.linked_from?.length) {
+        text += ` Still linked from: ${e.body.linked_from.join(', ')}.`;
+      }
+      this.wipeError.set(text);
+    } finally {
+      this.wiping.set(false);
+    }
+  }
+
   constructor() {
     effect(() => {
       this.kind();
       this.settings.lang();
       this.typeFilter = '';
+      this.wiped.set('');
       this.load(true);
     });
   }

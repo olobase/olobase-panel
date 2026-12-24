@@ -67,6 +67,16 @@ export class Api {
     return this.get(`/entities/${encodeURIComponent(id)}/revisions/${rev}`);
   }
 
+  /** The admin's user name and password → a session token (`POST /auth/login`). */
+  login(username: string, password: string): Promise<{ token: string; expires_at: string; username: string }> {
+    return this.send('POST', '/auth/login', { username, password });
+  }
+
+  /** Who the current token belongs to; 401 if it is not valid. */
+  whoami(token?: string): Promise<{ id: string; name: string }> {
+    return this.request('GET', '/auth/whoami', undefined, {}, token);
+  }
+
   create(doc: object): Promise<Entity> {
     return this.send('POST', '/entities', doc);
   }
@@ -89,6 +99,11 @@ export class Api {
     });
   }
 
+  /** Deletes every entity of a kind; `confirm` must be "delete all items" etc. */
+  deleteAll(kind: EntityKind, confirm: string, comment?: string): Promise<{ deleted: number }> {
+    return this.send('POST', '/entities/delete-all', { kind, confirm, comment });
+  }
+
   private get<T>(path: string, params: Params = {}): Promise<T> {
     return this.request<T>('GET', path, undefined, params);
   }
@@ -97,7 +112,14 @@ export class Api {
     return this.request<T>(method, path, body, params);
   }
 
-  private async request<T>(method: string, path: string, body: object | undefined, params: Params): Promise<T> {
+  private async request<T>(
+    method: string,
+    path: string,
+    body: object | undefined,
+    params: Params,
+    /** Sends this token, also with GET (for `/auth/whoami`). */
+    withToken?: string,
+  ): Promise<T> {
     let httpParams = new HttpParams();
     for (const [k, v] of Object.entries(params)) {
       if (v !== undefined && v !== null && v !== '') {
@@ -105,8 +127,8 @@ export class Api {
       }
     }
     const headers: Record<string, string> = {};
-    const token = this.settings.token();
-    if (token && method !== 'GET') {
+    const token = withToken ?? (method !== 'GET' ? this.settings.token() : '');
+    if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
     try {
@@ -118,7 +140,13 @@ export class Api {
         }),
       );
     } catch (e) {
-      throw toApiError(e);
+      const err = toApiError(e);
+      // A session that the server no longer accepts (expired, or the server's
+      // secret changed): sign out, so the panel shows it is read-only again.
+      if (err.status === 401 && !withToken && this.settings.token().startsWith('olobase-session.')) {
+        this.settings.signOut();
+      }
+      throw err;
     }
   }
 }
