@@ -1,28 +1,29 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { EntityKind, ListEntry } from '../core/models';
 import { Settings } from '../core/settings';
+import { Pager, pageSize, trailOf } from '../shell/pager';
 
 const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Properties', schema: 'Schemas' };
 
 /** `/items`, `/properties`, `/schemas`: entities in ID order, page by page. */
 @Component({
   selector: 'ob-list-page',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Pager],
   template: `
     <div class="head">
       <h1>{{ title() }}</h1>
       @if (settings.canWrite()) { <a class="button" [routerLink]="['/new', kind()]">Create {{ kind() }}</a> }
     </div>
     @if (kind() === 'item') {
-      <form class="filter" (submit)="$event.preventDefault(); load(true)">
+      <form class="filter" (submit)="$event.preventDefault(); applyFilter(typeFilter)">
         <label for="type">Of type</label>
         <input id="type" [(ngModel)]="typeFilter" name="type" placeholder="Label or ID, e.g. human" />
         <button type="submit">Filter</button>
-        @if (typeFilter) { <button type="button" (click)="typeFilter = ''; load(true)">Clear</button> }
+        @if (typeFilter) { <button type="button" (click)="applyFilter('')">Clear</button> }
       </form>
       @if (typeShown(); as t) {
         <p class="muted">Items of type <a [routerLink]="['/entity', t.id]">{{ t.label }}</a>@if (t.label !== t.id) {<span class="id after">({{ t.id }})</span>}</p>
@@ -51,7 +52,9 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
         }
       </tbody>
     </table>
-    @if (next()) { <p><button (click)="load(false)" [disabled]="loading()">Show more</button></p> }
+    <ob-pager [page]="trail().length + 1" [hasNext]="!!next()" [size]="size()" [busy]="loading()"
+      (first)="go({ trail: null })" (previous)="go({ trail: trail().slice(0, -1).join(',') || null })"
+      (next)="go({ trail: [...trail(), next()].join(',') })" (sizeChange)="go({ size: $event, trail: null })" />
     @if (settings.canWrite() && entries().length) {
       <details class="delete-zone" (toggle)="phrase.set(''); wipeError.set('')">
         <summary>Delete all {{ plural() }}…</summary>
@@ -85,7 +88,14 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
 export class ListPage {
   private readonly api = inject(Api);
   protected readonly settings = inject(Settings);
+  private readonly router = inject(Router);
   readonly kind = input.required<EntityKind>();
+  /** Query parameters: the type filter text, page cursors, page size. */
+  readonly type = input<string>();
+  readonly trailParam = input<string>(undefined, { alias: 'trail' });
+  readonly sizeParam = input<string>(undefined, { alias: 'size' });
+  protected readonly trail = computed(() => trailOf(this.trailParam()));
+  protected readonly size = computed(() => pageSize(this.sizeParam()));
 
   protected readonly entries = signal<ListEntry[]>([]);
   protected readonly next = signal<string | null>(null);
@@ -115,7 +125,8 @@ export class ListPage {
       const r = await this.api.deleteAll(this.kind(), this.phrase());
       this.phrase.set('');
       this.wiped.set(`${r.deleted} ${r.deleted === 1 ? this.kind() : this.plural()} deleted.`);
-      await this.load(true);
+      this.go({ trail: null });
+      await this.load();
     } catch (e) {
       let text = e instanceof ApiError ? e.message : String(e);
       if (e instanceof ApiError && e.body.linked_from?.length) {
@@ -129,35 +140,50 @@ export class ListPage {
 
   constructor() {
     effect(() => {
-      this.kind();
+      const kind = this.kind();
+      if (kind !== this.shownKind) this.wiped.set('');
+      this.shownKind = kind;
       this.settings.lang();
-      this.typeFilter = '';
-      this.wiped.set('');
-      this.load(true);
+      this.trail();
+      this.size();
+      this.typeFilter = this.type() ?? '';
+      untracked(() => this.load());
     });
+  }
+
+  private shownKind?: EntityKind;
+
+  /** Changes query parameters; the effect above loads the page. */
+  protected go(params: Record<string, string | number | null>): void {
+    this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
+  }
+
+  protected applyFilter(text: string): void {
+    this.go({ type: text.trim() || null, trail: null });
   }
 
   protected title(): string {
     return TITLES[this.kind()];
   }
 
-  protected async load(fresh: boolean): Promise<void> {
+  protected async load(): Promise<void> {
     this.loading.set(true);
     this.error.set('');
     try {
-      const type = fresh ? await this.resolveType() : this.typeShown()?.id;
+      const type = await this.resolveType();
       if (type === null) return;
       const page = await this.api.list({
         kind: this.kind(),
         type,
-        after: fresh ? undefined : (this.next() ?? undefined),
-        limit: 50,
+        after: this.trail().at(-1),
+        limit: this.size(),
       });
-      this.entries.update((old) => (fresh ? page.entities : [...old, ...page.entities]));
+      this.entries.set(page.entities);
       this.next.set(page.next);
     } catch (e) {
       this.error.set(e instanceof ApiError ? e.message : String(e));
-      if (fresh) this.entries.set([]);
+      this.entries.set([]);
+      this.next.set(null);
     } finally {
       this.loading.set(false);
     }
@@ -168,10 +194,18 @@ export class ListPage {
    * is searched for and the best match is taken. `undefined` means no filter;
    * `null` means nothing matched (the error is already set).
    */
+  private resolvedFor = '';
+
   private async resolveType(): Promise<string | undefined | null> {
-    const text = this.typeFilter.trim();
+    const text = (this.type() ?? '').trim();
+    if (this.kind() !== 'item' || !text) {
+      this.typeShown.set(null);
+      return undefined;
+    }
+    // Paging through one filter: no new search per page.
+    if (this.resolvedFor === text && this.typeShown()) return this.typeShown()!.id;
+    this.resolvedFor = text;
     this.typeShown.set(null);
-    if (!text) return undefined;
     if (/^E[1-9]\d*$/.test(text)) {
       this.typeShown.set({ id: text, label: text });
       return text;
