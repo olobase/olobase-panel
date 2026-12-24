@@ -137,6 +137,8 @@ export class Api {
           body,
           headers,
           params: httpParams,
+          // Always ask the server again: an entity can come back after a 410.
+          cache: 'no-cache',
         }),
       );
     } catch (e) {
