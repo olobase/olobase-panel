@@ -2,7 +2,7 @@ import { Component, input, output } from '@angular/core';
 
 /** Page sizes offered under every paged list. */
 export const PAGE_SIZES = [25, 50, 100];
-export const DEFAULT_PAGE_SIZE = 50;
+export const DEFAULT_PAGE_SIZE = 25;
 
 /** Reads a `size` query parameter, falling back to the default. */
 export function pageSize(value: string | undefined): number {
@@ -22,7 +22,6 @@ export function trailOf(value: string | undefined): string[] {
 @Component({
   selector: 'ob-pager',
   template: `
-    @if (page() > 1 || hasNext()) {
       <nav class="pager" aria-label="Pages">
         <button (click)="first.emit()" [disabled]="page() === 1 || busy()" title="First page">«</button>
         <button (click)="previous.emit()" [disabled]="page() === 1 || busy()">← Previous</button>
@@ -35,7 +34,6 @@ export function trailOf(value: string | undefined): string[] {
           </select>
         </label>
       </nav>
-    }
   `,
   styles: `
     .pager { display: flex; align-items: center; gap: 0.5rem; margin: 1rem 0; flex-wrap: wrap; }
