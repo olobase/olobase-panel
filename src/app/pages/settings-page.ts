@@ -1,25 +1,26 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { Health } from '../core/models';
 import { Settings } from '../core/settings';
 
-/** `/settings`: which server to use, the write token, the language. */
+/** `/settings`: which server to use, the language, and a static token for those who use one. */
 @Component({
   selector: 'ob-settings-page',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     <h1>Settings</h1>
     <form class="settings" (submit)="$event.preventDefault(); save()">
       <label for="server">Server</label>
       <input id="server" name="server" [(ngModel)]="server" placeholder="http://localhost:8080" required />
 
-      <label for="token">Write token</label>
+      <label for="token">Token</label>
       <input id="token" name="token" type="password" [(ngModel)]="token" autocomplete="off" placeholder="Empty: read only" />
       <p class="hint muted">
-        A token from the server's <code>OLOBASE_TOKENS</code>. Without one the panel only reads.
-        It is kept in this browser only.
+        Usually you <a routerLink="/login">sign in</a> instead. Here you can enter a token from the
+        server's <code>OLOBASE_TOKENS</code>. It is kept in this browser only.
       </p>
 
       <label for="lang">Language</label>
@@ -52,9 +53,25 @@ export class SettingsPage {
   protected readonly status = signal<{ ok: boolean; text: string } | null>(null);
 
   protected async save(): Promise<void> {
+    const tokenChanged = this.token.trim() !== this.settings.token();
     this.settings.save({ server: this.server, token: this.token, lang: this.lang });
     this.status.set(null);
     try {
+      if (tokenChanged && this.token.trim()) {
+        // A static token does not expire; ask the server whose it is.
+        try {
+          const me = await this.api.whoami(this.token.trim());
+          this.settings.save({ who: me.name, expires: '' });
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) {
+            this.settings.signOut();
+            this.token = '';
+            this.status.set({ ok: false, text: 'The server does not accept this token; it was not saved.' });
+            return;
+          }
+          throw e;
+        }
+      }
       const h: Health = await this.api.health();
       const qlever = h.qlever === null ? 'not configured' : h.qlever ? 'reachable' : 'not reachable';
       const lag = h.sync_lag === null ? '' : `, sync lag ${h.sync_lag}`;

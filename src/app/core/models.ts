@@ -152,4 +152,6 @@ export interface Health {
   database: boolean;
   qlever: boolean | null;
   sync_lag: number | null;
+  /** Whether the server has the admin password login. */
+  login?: boolean;
 }
