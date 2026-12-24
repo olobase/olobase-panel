@@ -107,7 +107,29 @@
                   </select>
                   <button type="button" class="icon" title="Remove this value" (click)="removeValue(p, i)">×</button>
                   @if (error('value:' + p + ':' + i); as msg) { <div class="field-error wide-error">{{ msg }}</div> }
-                  @if (extras(s); as x) { <div class="extras muted small">{{ x }} · kept; edit in Source</div> }
+                  <div class="sub">
+                    @if (hasQualifiers(s) || isShown(p, i)) {
+                      <div class="box">
+                        <div class="box-title">Qualifiers</div>
+                        <ob-snak-map [map]="s.qualifiers ?? {}" (mapChange)="setQualifiers(p, i, $event)" [labels]="labels()" addLabel="Qualifier" [errors]="subErrors('qual:' + p + ':' + i)" />
+                      </div>
+                    }
+                    @for (r of s.references ?? []; track $index; let ri = $index) {
+                      <div class="box">
+                        <div class="box-title">
+                          Reference {{ ri + 1 }}
+                          <button type="button" class="link small" (click)="removeReference(p, i, ri)">remove</button>
+                        </div>
+                        <ob-snak-map [map]="r" (mapChange)="setReference(p, i, ri, $event)" [labels]="labels()" addLabel="Add to this reference" [errors]="subErrors('ref:' + p + ':' + i + ':' + ri)" />
+                      </div>
+                    }
+                    <div class="sub-actions">
+                      @if (!hasQualifiers(s) && !isShown(p, i)) {
+                        <button type="button" class="link small" (click)="show(p, i)">+ Qualifier</button>
+                      }
+                      <button type="button" class="link small" (click)="addReference(p, i)">+ Reference</button>
+                    </div>
+                  </div>
                 </div>
               }
               <button type="button" class="link" (click)="addValue(p)">+ Add value</button>

@@ -4,12 +4,13 @@ import { Router, RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { langChain, pick } from '../core/format';
-import { Datatype, Entity, EntityKind, Rank, Snak, Statement, Violation } from '../core/models';
+import { Datatype, Entity, EntityKind, Rank, Snak, SnakMap, Statement, Violation } from '../core/models';
 import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
 import { EntityTabs } from '../pages/entity-tabs';
 import { FieldErrors, checkDraft, fieldOfPath } from './checks';
 import { PropertyAdd } from './property-add';
+import { SnakMapEditor } from './snak-map';
 import { ValueInput, emptyValue } from './value-input';
 
 const DATATYPES: Datatype[] = [
@@ -42,7 +43,7 @@ interface Failure {
  */
 @Component({
   selector: 'ob-edit-page',
-  imports: [FormsModule, RouterLink, EntityTabs, ValueInput, PropertyAdd],
+  imports: [FormsModule, RouterLink, EntityTabs, ValueInput, PropertyAdd, SnakMapEditor],
   templateUrl: './edit-page.html',
   styleUrl: './edit-page.css',
 })
@@ -193,7 +194,7 @@ export class EditPage {
 
     const statements: Record<string, Statement[]> = {};
     for (const [p, list] of Object.entries(this.statements())) {
-      const kept = list.filter((s) => !blank(s.value));
+      const kept = list.filter((s) => !blank(s.value)).map(tidy);
       if (kept.length) statements[p] = kept;
     }
     if (Object.keys(statements).length) doc['statements'] = statements;
@@ -313,11 +314,46 @@ export class EditPage {
     this.addValue(e.property);
   }
 
-  protected extras(s: Statement): string {
-    const q = Object.values(s.qualifiers ?? {}).reduce((n, l) => n + l.length, 0);
-    const r = s.references?.length ?? 0;
-    const parts = [q && `${q} qualifier${q > 1 ? 's' : ''}`, r && `${r} reference${r > 1 ? 's' : ''}`].filter(Boolean);
-    return parts.join(', ');
+  // ---- qualifiers and references --------------------------------------
+
+  /** Statements whose (still empty) qualifier editor was opened. */
+  private readonly shownQualifiers = signal<Set<string>>(new Set());
+
+  protected hasQualifiers(s: Statement): boolean {
+    return Object.keys(s.qualifiers ?? {}).length > 0;
+  }
+
+  protected isShown(property: string, i: number): boolean {
+    return this.shownQualifiers().has(`${property}:${i}`);
+  }
+
+  protected show(property: string, i: number): void {
+    this.shownQualifiers.update((set) => new Set(set).add(`${property}:${i}`));
+  }
+
+  protected setQualifiers(property: string, i: number, map: SnakMap): void {
+    this.updateStatement(property, i, (s) => ({ ...s, qualifiers: map }));
+  }
+
+  protected addReference(property: string, i: number): void {
+    this.updateStatement(property, i, (s) => ({ ...s, references: [...(s.references ?? []), {}] }));
+  }
+
+  protected setReference(property: string, i: number, r: number, map: SnakMap): void {
+    this.updateStatement(property, i, (s) => ({ ...s, references: (s.references ?? []).map((x, j) => (j === r ? map : x)) }));
+  }
+
+  protected removeReference(property: string, i: number, r: number): void {
+    this.updateStatement(property, i, (s) => ({ ...s, references: (s.references ?? []).filter((_, j) => j !== r) }));
+  }
+
+  /** The errors under a prefix (`qual:population:0`), keyed `property:index`. */
+  protected subErrors(prefix: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(this.errors())) {
+      if (k.startsWith(prefix + ':')) out[k.slice(prefix.length + 1)] = v;
+    }
+    return out;
   }
 
   // ---- saving and deleting ----------------------------------------------
@@ -425,6 +461,16 @@ export class EditPage {
   protected reload(): void {
     void this.load(this.id(), this.kind());
   }
+}
+
+/** Leaves out empty qualifier maps and references, so an untouched statement stays as it was. */
+function tidy(s: Statement): Statement {
+  const { qualifiers, references, ...rest } = s;
+  const out: Statement = { ...rest };
+  if (qualifiers && Object.keys(qualifiers).length) out.qualifiers = qualifiers;
+  const refs = (references ?? []).filter((r) => Object.keys(r).length);
+  if (refs.length) out.references = refs;
+  return out;
 }
 
 /** A value the editor added but nobody filled in. */

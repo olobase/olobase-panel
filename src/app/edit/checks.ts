@@ -1,4 +1,4 @@
-import { Datatype, EntityKind, Snak, Statement } from '../core/models';
+import { Datatype, EntityKind, Snak, SnakMap, Statement } from '../core/models';
 
 // Checks done in the browser before saving, so that mistakes show next to the
 // field at once. They mirror the server's rules; the server still checks
@@ -92,6 +92,17 @@ export function checkDraft(d: Draft): FieldErrors {
     list.forEach((s, i) => {
       const problem = checkValue(s.value, d.datatypeOf(p));
       if (problem) e[`value:${p}:${i}`] = problem;
+      // Qualifier and reference values carry their type; check their form.
+      const sub = (prefix: string, map: SnakMap) => {
+        for (const [q, snaks] of Object.entries(map)) {
+          snaks.forEach((v, j) => {
+            const msg = v.type === 'somevalue' || v.type === 'novalue' ? '' : checkValue(v, v.type);
+            if (msg) e[`${prefix}:${q}:${j}`] = msg;
+          });
+        }
+      };
+      sub(`qual:${p}:${i}`, s.qualifiers ?? {});
+      (s.references ?? []).forEach((r, ri) => sub(`ref:${p}:${i}:${ri}`, r));
     });
   }
   return e;
@@ -145,6 +156,10 @@ export function fieldOfPath(path: string, langs: string[]): string | undefined {
     return i >= 0 ? `term:${i}` : 'labels';
   }
   if (path === 'labels') return 'labels';
+  const qual = /^statements\.([^[]+)\[(\d+)\]\.qualifiers\.([^[]+)\[(\d+)\]/.exec(path);
+  if (qual) return `qual:${qual[1]}:${qual[2]}:${qual[3]}:${qual[4]}`;
+  const ref = /^statements\.([^[]+)\[(\d+)\]\.references\[(\d+)\]\.([^[]+)\[(\d+)\]/.exec(path);
+  if (ref) return `ref:${ref[1]}:${ref[2]}:${ref[3]}:${ref[4]}:${ref[5]}`;
   const value = /^statements\.([^[]+)\[(\d+)\]/.exec(path);
   if (value) return `value:${value[1]}:${value[2]}`;
   if (path === 'key') return 'key';
