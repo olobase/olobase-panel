@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { Settings } from './core/settings';
@@ -12,4 +12,33 @@ import { SearchBox } from './shell/search-box';
 })
 export class App {
   protected readonly settings = inject(Settings);
+
+  private readonly now = signal(Date.now());
+
+  /** Milliseconds left in an admin session; null for tokens that do not expire. */
+  private readonly left = computed(() => {
+    const expires = this.settings.expires();
+    if (!expires || !this.settings.canWrite()) return null;
+    return Math.max(0, Date.parse(expires) - this.now());
+  });
+
+  /** "1:42:05" or "4:59". */
+  protected readonly countdown = computed(() => {
+    const ms = this.left();
+    if (ms === null) return '';
+    const total = Math.ceil(ms / 1000);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  });
+
+  /** The last five minutes. */
+  protected readonly ending = computed(() => (this.left() ?? Infinity) < 5 * 60_000);
+
+  constructor() {
+    const timer = setInterval(() => this.now.set(Date.now()), 1000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
 }

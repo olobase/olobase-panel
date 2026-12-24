@@ -47,3 +47,14 @@ main {
   .brand span { display: none; }
   .brand { min-width: 0; }
 }
+
+.countdown {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #eceef1;
+  color: #555;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.countdown.ending { background: #fdecc8; color: #8a5a00; }

@@ -5,9 +5,12 @@
     <span>Olobase</span>
   </a>
   <ob-search-box />
-  <a class="connection" routerLink="/settings" [title]="settings.server()">
+  <a class="connection" routerLink="/login" [title]="settings.server()">
     <span class="dot" [class.write]="settings.canWrite()"></span>
-    {{ settings.canWrite() ? 'Editing' : 'Read only' }}
+    {{ settings.canWrite() ? (settings.who() || 'Editing') : 'Sign in' }}
+    @if (countdown()) {
+      <span class="countdown" [class.ending]="ending()" title="Time left in this session">{{ countdown() }}</span>
+    }
   </a>
   </div>
 </header>
