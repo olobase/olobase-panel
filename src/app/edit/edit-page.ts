@@ -8,12 +8,13 @@ import { Datatype, Entity, EntityKind, Rank, Snak, Statement, Violation } from '
 import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
 import { EntityTabs } from '../pages/entity-tabs';
+import { FieldErrors, checkDraft, fieldOfPath } from './checks';
+import { PropertyAdd } from './property-add';
 import { ValueInput, emptyValue } from './value-input';
 
 const DATATYPES: Datatype[] = [
   'item', 'property', 'string', 'text', 'external_id', 'url', 'quantity', 'time', 'globe_coordinate',
 ];
-const KEY = /^[a-z][a-z0-9_]{0,63}$/;
 const KINDS: EntityKind[] = ['item', 'property', 'schema'];
 
 /** One language's terms, as edited in the table. Aliases are one per line. */
@@ -41,7 +42,7 @@ interface Failure {
  */
 @Component({
   selector: 'ob-edit-page',
-  imports: [FormsModule, RouterLink, EntityTabs, ValueInput],
+  imports: [FormsModule, RouterLink, EntityTabs, ValueInput, PropertyAdd],
   templateUrl: './edit-page.html',
   styleUrl: './edit-page.css',
 })
@@ -65,6 +66,10 @@ export class EditPage {
   protected readonly failure = signal<Failure | null>(null);
   protected readonly mode = signal<'form' | 'source'>('form');
   protected readonly sourceText = signal('');
+  /** Problems by field, shown next to the fields. */
+  protected readonly errors = signal<FieldErrors>({});
+  /** After the first attempt to save, fields are checked while typing. */
+  private submitted = false;
 
   // The document being edited.
   protected readonly entityKind = signal<EntityKind>('item');
@@ -84,8 +89,6 @@ export class EditPage {
   private rest: Record<string, unknown> = {};
 
   protected newLang = '';
-  protected readonly newProperty = signal('');
-  protected newDatatype: Datatype = 'string';
   protected deleteComment = '';
 
   protected readonly creating = computed(() => !this.id());
@@ -95,8 +98,6 @@ export class EditPage {
     return row?.label ?? this.id() ?? '';
   });
   protected readonly statementKeys = computed(() => Object.keys(this.statements()));
-  /** The property typed in "Add a property", if it exists. */
-  protected readonly newPropertyKnown = signal<boolean>(true);
 
   constructor() {
     effect(() => {
@@ -113,6 +114,8 @@ export class EditPage {
     this.loading.set(true);
     this.loadError.set('');
     this.failure.set(null);
+    this.errors.set({});
+    this.submitted = false;
     this.mode.set('form');
     try {
       await this.properties.ensure();
@@ -271,7 +274,8 @@ export class EditPage {
 
   protected propertyLabel(property: string): string {
     const p = this.properties.find(property);
-    return p?.label?.value ?? property;
+    // A new property gets its label from the key when saved: birth_place → "birth place".
+    return p?.label?.value ?? property.replaceAll('_', ' ');
   }
 
   protected isNew(property: string): boolean {
@@ -303,35 +307,10 @@ export class EditPage {
     });
   }
 
-  protected onNewProperty(text: string): void {
-    this.newProperty.set(text);
-    const t = this.resolveProperty(text);
-    this.newPropertyKnown.set(!t || !!this.properties.find(t));
-  }
-
-  /** "label (key)" from the list, a key or an ID → the key used in the document. */
-  private resolveProperty(text: string): string {
-    const t = text.trim();
-    const fromList = /\(([a-z][a-z0-9_]*|P[1-9]\d*)\)$/.exec(t)?.[1];
-    const p = this.properties.find(fromList ?? t) ?? this.properties.all().find((x) => x.label?.value === t);
-    return p ? (p.key ?? p.id) : t;
-  }
-
-  protected addProperty(): void {
-    const property = this.resolveProperty(this.newProperty());
-    if (!property) return;
-    const known = this.properties.find(property);
-    if (!known) {
-      if (!KEY.test(property)) {
-        this.failure.set({ message: `“${property}” is not a property. A new property needs a key: a-z, 0-9 and _, starting with a letter.` });
-        return;
-      }
-      this.pendingTypes[property] = this.newDatatype;
-    }
+  protected addProperty(e: { property: string; datatype: Datatype }): void {
+    if (!this.properties.find(e.property)) this.pendingTypes[e.property] = e.datatype;
     this.failure.set(null);
-    this.addValue(property);
-    this.newProperty.set('');
-    this.newPropertyKnown.set(true);
+    this.addValue(e.property);
   }
 
   protected extras(s: Statement): string {
@@ -343,8 +322,47 @@ export class EditPage {
 
   // ---- saving and deleting ----------------------------------------------
 
+  /** The form's problems, as far as the browser can tell. */
+  private check(): FieldErrors {
+    return checkDraft({
+      kind: this.entityKind(),
+      terms: this.terms(),
+      datatype: this.datatype,
+      key: this.key,
+      formatterUrl: this.formatterUrl,
+      equivalentIri: this.equivalentIri,
+      appliesTo: this.appliesTo,
+      fields: this.fields,
+      statements: this.statements(),
+      datatypeOf: (p) => this.datatypeOf(p),
+    });
+  }
+
+  /** Called on every change in the form, once saving was tried. */
+  protected recheck(): void {
+    if (this.submitted && this.mode() === 'form') {
+      // After the current change has reached the draft.
+      queueMicrotask(() => this.errors.set(this.check()));
+    }
+  }
+
+  protected error(field: string): string | undefined {
+    return this.errors()[field];
+  }
+
   protected async save(): Promise<void> {
     this.failure.set(null);
+    if (this.mode() === 'form') {
+      this.submitted = true;
+      const found = this.check();
+      this.errors.set(found);
+      const n = Object.keys(found).length;
+      if (n) {
+        this.failure.set({ message: n === 1 ? 'One field needs attention.' : `${n} fields need attention.` });
+        setTimeout(() => document.querySelector('.invalid, .field-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+        return;
+      }
+    }
     let doc: Record<string, unknown>;
     try {
       doc = this.mode() === 'source' ? (JSON.parse(this.sourceText()) as Record<string, unknown>) : this.document();
@@ -362,7 +380,16 @@ export class EditPage {
       await this.properties.refresh().catch(() => undefined);
       await this.router.navigate(['/entity', saved.id]);
     } catch (e) {
-      this.failure.set(failure(e));
+      const f = failure(e);
+      this.failure.set(f);
+      // Show the server's findings next to the fields too.
+      const langs = this.terms().map((t) => t.lang);
+      const marked: FieldErrors = { ...this.errors() };
+      for (const v of f.violations ?? []) {
+        const field = fieldOfPath(v.path, langs);
+        if (field && !marked[field]) marked[field] = v.message;
+      }
+      this.errors.set(marked);
     } finally {
       this.saving.set(false);
     }
@@ -383,6 +410,16 @@ export class EditPage {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** Rows for the aliases box: one per line. */
+  protected lines(text: string): number {
+    return Math.max(1, text.split('\n').length);
+  }
+
+  /** This page, to come back to after signing in. */
+  protected backUrl(): string {
+    return this.router.url;
   }
 
   protected reload(): void {

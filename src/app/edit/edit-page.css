@@ -3,7 +3,7 @@ h2 { font-size: 1.1rem; border-bottom: 1px solid var(--line); padding-bottom: 0.
 .small { font-size: 0.82rem; }
 .after { margin-left: 0.5em; }
 .modes { display: flex; gap: 0; margin: 0.5rem 0 0.75rem; }
-.modes button { border-radius: 0; font-size: 0.85rem; padding: 0.25rem 0.75rem; }
+.modes button { border-radius: 0; font-size: 0.85rem; padding: 0 0.75rem; height: 2rem; }
 .modes button:first-child { border-radius: 4px 0 0 4px; }
 .modes button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
 .modes button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
@@ -16,10 +16,11 @@ table.terms th { text-align: left; font-size: 0.8rem; color: var(--muted); font-
 table.terms td { padding: 0.2rem 0.3rem; vertical-align: top; }
 table.terms td:first-child { width: 4.5rem; padding-top: 0.5rem; }
 table.terms td:last-child { width: 4.5rem; }
-button.remove { font-size: 0.82rem; padding: 0.3rem 0.6rem; color: var(--muted); }
+button.remove { font-size: 0.82rem; padding: 0 0.6rem; color: var(--muted); }
 button.remove:hover { color: var(--danger); border-color: var(--danger); background: #fff; }
 table.terms input, table.terms textarea { width: 100%; box-sizing: border-box; }
-table.terms textarea { resize: vertical; min-height: 2.15rem; }
+/* One row per alias (rows is set from the content), never a scrollbar. */
+table.terms textarea { resize: none; overflow: hidden; line-height: 1.4; min-height: var(--control-h); display: block; }
 
 .inline { display: flex; gap: 0.4rem; align-items: center; margin-top: 0.5rem; flex-wrap: wrap; }
 .short { width: 11rem; }
@@ -35,8 +36,8 @@ table.terms textarea { resize: vertical; min-height: 2.15rem; }
 .statement .grow { flex: 1 1 20rem; }
 .rank { width: 7.5rem; }
 .extras { width: 100%; padding-left: 0.2rem; }
-button.icon { padding: 0.15rem 0.55rem; line-height: 1.2; color: var(--muted); }
-button.link { border: 0; background: none; padding: 0; color: var(--link); cursor: pointer; font-size: 0.9rem; }
+button.icon { width: var(--control-h); padding: 0; color: var(--muted); font-size: 1.1rem; }
+button.link { border: 0; background: none; padding: 0; height: auto; color: var(--link); cursor: pointer; font-size: 0.9rem; }
 button.link:hover { text-decoration: underline; background: none; }
 .add { margin-top: 0.9rem; }
 
@@ -54,3 +55,13 @@ textarea.source { width: 100%; box-sizing: border-box; font-size: 0.85rem; }
 @media (max-width: 760px) {
   .group, .grid { grid-template-columns: 1fr; }
 }
+
+/* Checks */
+.field-error { color: var(--danger); font-size: 0.84rem; margin-top: 0.25rem; }
+.field-error::before { content: '⚠ '; }
+.wide-error { width: 100%; }
+input.invalid, textarea.invalid { border-color: var(--danger); background: #fffafa; }
+tr.invalid-row input, tr.invalid-row textarea { border-color: var(--danger); }
+tr.err td { padding-top: 0; }
+.statement.invalid-value ::ng-deep input:not([type=hidden]) { border-color: var(--danger); }
+.grid > div input, .grid > div textarea { width: 100%; box-sizing: border-box; }

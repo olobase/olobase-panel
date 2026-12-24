@@ -66,7 +66,7 @@ function precisionOf(value: string): string | undefined {
             <input class="grow" type="url" placeholder="https://…" [value]="v.value" (input)="patch({ value: str($event) })" />
           }
           @case ('text') {
-            <input class="grow" type="text" [value]="v.text" (input)="patch({ text: str($event) })" aria-label="Text" />
+            <input class="grow" type="text" placeholder="Text" [value]="v.text" (input)="patch({ text: str($event) })" aria-label="Text" />
             <input class="lang" type="text" [value]="v.lang" (input)="patch({ lang: str($event) })" aria-label="Language" title="Language (BCP 47)" />
           }
           @case ('quantity') {
@@ -90,7 +90,7 @@ function precisionOf(value: string): string | undefined {
             <input class="num" type="number" step="any" [value]="v.precision" (input)="patch({ precision: num($event) })" aria-label="Precision in degrees" title="Precision in degrees" />
           }
           @default {
-            <input class="grow" type="text" [value]="$any(v).value" (input)="patch({ value: str($event) })" />
+            <input class="grow" type="text" [placeholder]="v.type === 'external_id' ? 'Identifier, e.g. Q42' : 'Value'" [value]="$any(v).value" (input)="patch({ value: str($event) })" />
           }
         }
       } @else {
@@ -101,7 +101,7 @@ function precisionOf(value: string): string | undefined {
   styles: `
     .value-input { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
     .grow { flex: 1 1 12rem; min-width: 10rem; }
-    .snak { width: 8.5rem; }
+    .snak { width: 8rem; }
     .lang { width: 4.5rem; }
     .num { width: 8rem; }
     .date { width: 9rem; }
