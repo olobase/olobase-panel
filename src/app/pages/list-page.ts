@@ -17,10 +17,13 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
     @if (kind() === 'item') {
       <form class="filter" (submit)="$event.preventDefault(); load(true)">
         <label for="type">Of type</label>
-        <input id="type" [(ngModel)]="typeFilter" name="type" placeholder="Item ID, e.g. E5" />
+        <input id="type" [(ngModel)]="typeFilter" name="type" placeholder="Label or ID, e.g. human" />
         <button type="submit">Filter</button>
         @if (typeFilter) { <button type="button" (click)="typeFilter = ''; load(true)">Clear</button> }
       </form>
+      @if (typeShown(); as t) {
+        <p class="muted">Items of type <a [routerLink]="['/entity', t.id]">{{ t.label }}</a>@if (t.label !== t.id) {<span class="id after">({{ t.id }})</span>}</p>
+      }
     }
     @if (error()) { <div class="notice error">{{ error() }}</div> }
     <table class="plain">
@@ -35,7 +38,7 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
       <tbody>
         @for (e of entries(); track e.id) {
           <tr>
-            <td><a [routerLink]="['/entity', e.id]">{{ e.label?.value ?? e.id }}</a> <span class="id">{{ e.id }}</span></td>
+            <td><a [routerLink]="['/entity', e.id]">{{ e.label?.value ?? e.id }}</a>@if (e.label) {<span class="id after">({{ e.id }})</span>}</td>
             @if (kind() !== 'item') { <td><code>{{ e.key }}</code></td> }
             @if (kind() === 'property') { <td><code>{{ e.datatype }}</code></td> }
             <td class="muted">{{ e.description?.value }}</td>
@@ -62,6 +65,8 @@ export class ListPage {
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected typeFilter = '';
+  /** The type the filter resolved to, shown above the list. */
+  protected readonly typeShown = signal<{ id: string; label: string } | null>(null);
 
   constructor() {
     effect(() => {
@@ -80,9 +85,11 @@ export class ListPage {
     this.loading.set(true);
     this.error.set('');
     try {
+      const type = fresh ? await this.resolveType() : this.typeShown()?.id;
+      if (type === null) return;
       const page = await this.api.list({
         kind: this.kind(),
-        type: this.typeFilter.trim() || undefined,
+        type,
         after: fresh ? undefined : (this.next() ?? undefined),
         limit: 50,
       });
@@ -94,5 +101,29 @@ export class ListPage {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /**
+   * Turns the filter text into an item ID: an ID is used as it is, anything else
+   * is searched for and the best match is taken. `undefined` means no filter;
+   * `null` means nothing matched (the error is already set).
+   */
+  private async resolveType(): Promise<string | undefined | null> {
+    const text = this.typeFilter.trim();
+    this.typeShown.set(null);
+    if (!text) return undefined;
+    if (/^E[1-9]\d*$/.test(text)) {
+      this.typeShown.set({ id: text, label: text });
+      return text;
+    }
+    const found = (await this.api.search(text, { kind: 'item', limit: 1 })).results[0];
+    if (!found) {
+      this.error.set(`No item matches "${text}".`);
+      this.entries.set([]);
+      this.next.set(null);
+      return null;
+    }
+    this.typeShown.set({ id: found.id, label: found.label?.value ?? found.match.text });
+    return found.id;
   }
 }
