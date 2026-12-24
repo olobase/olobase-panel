@@ -59,7 +59,7 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
           Every {{ kind() }} is deleted at once. Each one keeps its history and can be restored
           one by one from its page, but there is no undo for all of them together.
         </p>
-        <label for="phrase">Type <code>{{ confirmText() }}</code> to confirm</label>
+        <label for="phrase">Type <code class="phrase">{{ confirmText() }}</code> to confirm</label>
         <div class="confirm">
           <input id="phrase" [value]="phrase()" (input)="phrase.set($any($event.target).value)" autocomplete="off" />
           <button class="danger" (click)="wipe()" [disabled]="phrase() !== confirmText() || wiping()">
@@ -77,6 +77,7 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
     .filter label { margin: 0; }
     .delete-zone { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
     .delete-zone summary { color: var(--danger); cursor: pointer; font-size: 0.92rem; }
+    .phrase { background: #eceef1; border: 1px solid #d6d9de; border-radius: 4px; padding: 0.1em 0.45em; font-weight: 600; user-select: all; }
     .confirm { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
     .confirm input { max-width: 20rem; }
   `,
