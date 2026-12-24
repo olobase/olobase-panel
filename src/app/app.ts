@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
-import { Settings } from './core/settings';
+import { Settings, effectiveTheme } from './core/settings';
 import { SearchBox } from './shell/search-box';
 
 @Component({
@@ -14,6 +14,12 @@ export class App {
   protected readonly settings = inject(Settings);
 
   private readonly now = signal(Date.now());
+
+  protected readonly dark = computed(() => effectiveTheme(this.settings.theme()) === 'dark');
+
+  protected toggleTheme(): void {
+    this.settings.setTheme(this.dark() ? 'light' : 'dark');
+  }
 
   /** Milliseconds left in an admin session; null for tokens that do not expire. */
   private readonly left = computed(() => {

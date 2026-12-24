@@ -43,7 +43,7 @@ import { Settings, Theme } from '../core/settings';
           [class.on]="settings.theme() === t.value" (click)="settings.setTheme(t.value)">{{ t.label }}</button>
       }
     </div>
-    <p class="hint muted">Auto follows your operating system. Applies at once, in this browser.</p>
+    <p class="hint muted">Light by default; Auto follows your operating system. Also the icon at the top right. Kept in this browser.</p>
   `,
   styles: `
     .settings { max-width: 32rem; }

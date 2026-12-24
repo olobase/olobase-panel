@@ -10,8 +10,8 @@
   <script>
     // The theme chosen in Settings, before the app starts (no light flash).
     try {
-      var t = JSON.parse(localStorage.getItem('olobase-panel') || '{}').theme;
-      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      var t = JSON.parse(localStorage.getItem('olobase-panel') || '{}').theme || 'light';
+      if (t !== 'auto') document.documentElement.setAttribute('data-theme', t);
     } catch (e) {}
   </script>
 </head>

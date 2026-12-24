@@ -11,7 +11,7 @@ interface Stored {
   who: string;
   /** When a session token stops working (ISO 8601); empty for static tokens. */
   expires: string;
-  /** `auto` follows the operating system. */
+  /** `light` by default; `auto` follows the operating system. */
   theme: Theme;
 }
 
@@ -81,8 +81,14 @@ function applyTheme(theme: Theme): void {
   else document.documentElement.setAttribute('data-theme', theme);
 }
 
+/** The theme in effect: `auto` resolved through the operating system. */
+export function effectiveTheme(theme: Theme): 'light' | 'dark' {
+  if (theme !== 'auto') return theme;
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
 function load(): Stored {
-  const fallback: Stored = { server: 'http://localhost:8080', token: '', lang: 'en', who: '', expires: '', theme: 'auto' };
+  const fallback: Stored = { server: 'http://localhost:8080', token: '', lang: 'en', who: '', expires: '', theme: 'light' };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
