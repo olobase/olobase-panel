@@ -53,8 +53,17 @@ export class Oidc {
     return this.platform.callbackUri();
   }
 
-  /** Goes to the provider's sign-in page. */
+  /** Goes to the provider's sign-in page, by way of the server if it signs in for the panel. */
   async signIn(provider: AuthProvider, back: string, silent = false): Promise<void> {
+    if (provider.flow === 'server') {
+      // The server does the exchange and returns to the callback page with
+      // its own session token in the fragment (#token=…&expires_at=…).
+      const returnTo = new URL(this.callbackUri());
+      returnTo.searchParams.set('back', back);
+      const start = `${this.settings.server()}/auth/oidc/${encodeURIComponent(provider.id)}/start`;
+      this.platform.open(`${start}?${new URLSearchParams({ return_to: returnTo.href })}`);
+      return;
+    }
     const d = await this.discover(provider.issuer);
     const verifier = random(32);
     const pending: Pending = { provider, state: random(16), verifier, back, silent };
@@ -76,7 +85,9 @@ export class Oidc {
    * Finishes a sign-in on the callback page; returns where to go next.
    * A silent attempt that the provider refuses ends quietly, signed out.
    */
-  async finish(params: URLSearchParams): Promise<string> {
+  async finish(params: URLSearchParams, fragment = ''): Promise<string> {
+    const fromServer = fragmentParams(fragment);
+    if (fromServer.has('token') || fromServer.has('error')) return this.finishFromServer(params, fromServer);
     const raw = this.platform.transient.get(PENDING_KEY);
     this.platform.transient.remove(PENDING_KEY);
     const pending = raw ? (JSON.parse(raw) as Pending) : null;
@@ -103,6 +114,17 @@ export class Oidc {
     return pending.back;
   }
 
+  /** A sign-in through the server: its session token is kept like the admin's. */
+  private async finishFromServer(params: URLSearchParams, fragment: Map<string, string>): Promise<string> {
+    const error = fragment.get('error');
+    if (error) throw new Error(error);
+    const token = fragment.get('token') ?? '';
+    const me = await this.api.whoami(token);
+    this.signOut();
+    this.settings.save({ token, who: me.name, expires: fragment.get('expires_at') ?? '' });
+    return params.get('back') || '/';
+  }
+
   /**
    * After a reload: signs in again without a prompt if the last sign-in was
    * through a provider. Returns whether it left the page to do so.
@@ -111,7 +133,7 @@ export class Oidc {
     const id = this.settings.provider();
     if (!id || this.settings.canWrite() || this.platform.transient.get(PENDING_KEY)) return false;
     try {
-      const provider = (await this.api.authConfig()).oidc.find((p) => p.id === id);
+      const provider = (await this.api.authConfig()).oidc.find((p) => p.id === id && p.flow === 'browser');
       if (!provider) {
         this.settings.forgetProvider();
         return false;
@@ -183,6 +205,19 @@ export class Oidc {
     }
     return d;
   }
+}
+
+/**
+ * `#a=1&b=2` → its values. Not URLSearchParams: that reads `+` as a space,
+ * and a router may turn `%2B` into `+` when it rewrites the address.
+ */
+function fragmentParams(fragment: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const pair of fragment.replace(/^#/, '').split('&')) {
+    const i = pair.indexOf('=');
+    if (i > 0) out.set(decodeURIComponent(pair.slice(0, i)), decodeURIComponent(pair.slice(i + 1)));
+  }
+  return out;
 }
 
 function base64url(bytes: Uint8Array): string {

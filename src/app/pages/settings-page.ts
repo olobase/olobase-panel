@@ -19,7 +19,7 @@ import { Settings, Theme } from '../core/settings';
       <label for="token">Token</label>
       <input id="token" name="token" type="password" [(ngModel)]="token" autocomplete="off" placeholder="Empty: read only" />
       <p class="hint muted">
-        Usually you <a routerLink="/login">sign in</a> instead. Here you can enter a token from the
+        Usually you <a routerLink="/login">sign in</a> instead. Here you can enter an API key, or a token from the
         server's <code>OLOBASE_TOKENS</code>. It is kept in this browser only.
       </p>
 
@@ -37,9 +37,15 @@ import { Settings, Theme } from '../core/settings';
     }
 
     @if (me.value()?.admin) {
+      <h2>Members</h2>
+      <p>People who signed in with Google, ORCID, GitHub or your institution's account. Approve new ones,
+        suspend, make admins. <a routerLink="/settings/members">Manage members</a></p>
       <h2>Sign-in providers</h2>
       <p>Let people sign in with an account at an OpenID Connect provider (Keycloak, Microsoft Entra ID, Google, …).
         <a routerLink="/settings/sign-in-providers">Manage sign-in providers</a></p>
+      <h2>API keys</h2>
+      <p>Keys for scripts, importers and bots; their edits show the key's name in the history.
+        <a routerLink="/settings/api-keys">Manage API keys</a></p>
     }
 
     <h2>Appearance</h2>

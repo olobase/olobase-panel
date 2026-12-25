@@ -1,11 +1,13 @@
 import { Routes } from '@angular/router';
 
+import { ApiKeysPage } from './pages/api-keys-page';
 import { AuthCallbackPage } from './pages/auth-callback-page';
 import { EditPage } from './edit/edit-page';
 import { EntityPage } from './pages/entity-page';
 import { HistoryPage } from './pages/history-page';
 import { ListPage } from './pages/list-page';
 import { LoginPage } from './pages/login-page';
+import { MembersPage } from './pages/members-page';
 import { OidcProvidersPage } from './pages/oidc-providers-page';
 import { RecentChangesPage } from './pages/recent-changes-page';
 import { RevisionPage } from './pages/revision-page';
@@ -20,6 +22,8 @@ export const routes: Routes = [
   { path: 'search', component: SearchPage, title: 'Search · Olobase' },
   { path: 'login', component: LoginPage, title: 'Sign in · Olobase' },
   { path: 'auth/callback', component: AuthCallbackPage, title: 'Signing in · Olobase' },
+  { path: 'settings/members', component: MembersPage, title: 'Members · Olobase' },
+  { path: 'settings/api-keys', component: ApiKeysPage, title: 'API keys · Olobase' },
   { path: 'settings/sign-in-providers', component: OidcProvidersPage, title: 'Sign-in providers · Olobase' },
   { path: 'settings', component: SettingsPage, title: 'Settings · Olobase' },
   { path: 'entity/:id', component: EntityPage, title: 'Olobase' },

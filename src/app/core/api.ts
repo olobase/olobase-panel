@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 
 import {
   ApiErrorBody,
+  ApiKey,
+  Member,
   AuthConfig,
   ChangesPage,
   Entity,
@@ -13,6 +15,7 @@ import {
   ListPage,
   OidcProvider,
   OidcProviderInput,
+  OidcProviderList,
   Revision,
   SearchPage,
   Violation,
@@ -96,7 +99,7 @@ export class Api {
   }
 
   /** Sign-in providers with the state of their keys (built-in admin only). */
-  oidcProviders(): Promise<{ providers: OidcProvider[] }> {
+  oidcProviders(): Promise<OidcProviderList> {
     return this.request('GET', '/admin/oidc-providers', undefined, {}, this.settings.token());
   }
 
@@ -110,6 +113,34 @@ export class Api {
 
   deleteOidcProvider(id: string): Promise<void> {
     return this.send('DELETE', `/admin/oidc-providers/${encodeURIComponent(id)}`);
+  }
+
+  /** Members (admins only); `status` filters, e.g. `pending`. */
+  members(status?: Member['status']): Promise<{ members: Member[] }> {
+    return this.request('GET', '/admin/members', undefined, { status }, this.settings.token());
+  }
+
+  /** Approve, suspend, or change the role of a member. */
+  updateMember(id: string, change: Partial<Pick<Member, 'status' | 'role'>>): Promise<Member> {
+    return this.send('PUT', `/admin/members/${encodeURIComponent(id)}`, change);
+  }
+
+  deleteMember(id: string): Promise<void> {
+    return this.send('DELETE', `/admin/members/${encodeURIComponent(id)}`);
+  }
+
+  /** API keys for scripts and bots (admins only). */
+  apiKeys(): Promise<{ tokens: ApiKey[] }> {
+    return this.request('GET', '/admin/api-tokens', undefined, {}, this.settings.token());
+  }
+
+  /** A new API key; the answer holds the key itself, shown only this once. */
+  createApiKey(name: string, expiresAt: string | null): Promise<ApiKey> {
+    return this.send('POST', '/admin/api-tokens', { name, expires_at: expiresAt });
+  }
+
+  deleteApiKey(id: string): Promise<void> {
+    return this.send('DELETE', `/admin/api-tokens/${encodeURIComponent(id)}`);
   }
 
   /** Whether the server can fetch this issuer's discovery document and keys. */
@@ -200,7 +231,9 @@ export class Api {
       // A session that the server no longer accepts (expired, or the server's
       // secret changed): sign out, so the panel shows it is read-only again.
       const signedIn = this.settings.token().startsWith('olobase-session.') || this.settings.viaProvider();
-      if (err.status === 401 && signedIn && (!withToken || withToken === this.settings.token())) {
+      // A suspended (or no longer approved) member: the same.
+      const refused = err.status === 401 || err.code === 'member_suspended' || err.code === 'membership_pending';
+      if (refused && signedIn && (!withToken || withToken === this.settings.token())) {
         this.settings.signOut();
       }
       throw err;
