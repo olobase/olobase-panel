@@ -80,8 +80,8 @@ function toJson(f: Field, nested = false): SchemaField {
           <thead><tr><th>Property</th><th>Required</th><th>Several values</th><th>Linked items should be</th><th></th></tr></thead>
           <tbody>
             @for (f of list(); track f.property; let i = $index, first = $first, last = $last) {
-              <tr>
-                <td>
+              <tr class="main">
+                <td class="prop" rowspan="2">
                   <strong>{{ propertyLabel()(f.property) }}</strong> <code class="small">{{ f.property }}</code>
                   <span class="muted small"> · {{ f.type }}</span>
                 </td>
@@ -102,10 +102,10 @@ function toJson(f: Field, nested = false): SchemaField {
                 </td>
               </tr>
               <tr class="quals">
-                <td colspan="5">
+                <td colspan="4">
                   @if (f.qualifiers.length || open() === f.property) {
                     <div class="qbox">
-                      <span class="muted small">Qualifiers of each value:</span>
+                      <span class="qlabel">Qualifiers of each value</span>
                       @for (q of f.qualifiers; track q.property; let qi = $index) {
                         <span class="chip">{{ propertyLabel()(q.property) }} <span class="muted small">{{ q.type }}</span>
                           <label class="small"><input type="checkbox" [checked]="q.required" (change)="patchQualifier(i, qi, { required: checked($event) })" /> required</label>
@@ -142,9 +142,13 @@ function toJson(f: Field, nested = false): SchemaField {
     .x { height: auto; border: none; background: none; padding: 0 0.3rem; line-height: 1; cursor: pointer; }
     table.fields { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
     .fields th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--line); }
-    .fields td { padding: 0.4rem; vertical-align: top; }
-    .fields tr.quals td { padding-top: 0; border-bottom: 1px solid var(--line); }
-    .qbox { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; padding-left: 1rem; }
+    .fields td { padding: 0.5rem 0.6rem; vertical-align: top; }
+    .fields tr.main td { border-top: 1px solid var(--line); }
+    .fields tr:last-child td, .fields tr.quals td { border-bottom: 1px solid var(--line); }
+    .fields td.prop { background: var(--surface-2); width: 15rem; border-bottom: 1px solid var(--line); }
+    .fields tr.quals td { padding-top: 0; }
+    .qbox { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; border-left: 2px solid var(--line); padding: 0.3rem 0 0.3rem 0.7rem; }
+    .qlabel { flex-basis: 100%; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
     .qbox > ob-property-add { flex: 1 1 30rem; min-width: 24rem; }
     :host ::ng-deep ob-property-add .row { flex-wrap: nowrap; }
     :host ::ng-deep ob-property-add .picker { flex: 1 1 auto; min-width: 12rem; }
