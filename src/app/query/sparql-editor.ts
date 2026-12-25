@@ -7,6 +7,7 @@ import {
   closeBrackets,
   closeBracketsKeymap,
   completionKeymap,
+  startCompletion,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, StreamLanguage, bracketMatching, syntaxHighlighting } from '@codemirror/language';
@@ -17,7 +18,13 @@ import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
 import { Api } from '../core/api';
-import { EntityKind } from '../core/models';
+import { EntityKind, SparqlTerm, Term } from '../core/models';
+import { Context, contextAt } from './context';
+
+export interface Prefix {
+  prefix: string;
+  iri: string;
+}
 
 /** SPARQL 1.1 keywords and built-in functions offered while typing. */
 const KEYWORDS = [
@@ -91,7 +98,10 @@ export class SparqlEditor implements OnDestroy {
 
   readonly value = input('');
   /** Prefixes available without declaring them. */
-  readonly prefixes = input<string[]>([]);
+  readonly prefixes = input<Prefix[]>([]);
+  /** Context queries already asked: query → rows. */
+  private readonly asked = new Map<string, Promise<SparqlTerm[]>>();
+  private readonly labels = new Map<string, Term | null>();
   readonly changed = output<string>();
   readonly run = output<void>();
 
@@ -123,7 +133,14 @@ export class SparqlEditor implements OnDestroy {
             EditorView.lineWrapping,
             EditorView.contentAttributes.of({ 'aria-label': 'SPARQL query' }),
             EditorView.updateListener.of((u) => {
-              if (u.docChanged) this.changed.emit(u.state.doc.toString());
+              if (!u.docChanged) return;
+              this.changed.emit(u.state.doc.toString());
+              // A space after a subject or predicate: suggest what the data has there.
+              const typed = u.transactions.some((t) => t.isUserEvent('input.type'));
+              const pos = u.state.selection.main.head;
+              if (typed && u.state.sliceDoc(pos - 1, pos) === ' ' && contextAt(u.state.doc.toString(), pos)) {
+                queueMicrotask(() => startCompletion(u.view));
+              }
             }),
             theme,
           ],
@@ -143,6 +160,89 @@ export class SparqlEditor implements OnDestroy {
   }
 
   private async complete(ctx: CompletionContext): Promise<CompletionResult | null> {
+    const context = contextAt(ctx.state.doc.toString(), ctx.pos);
+    if (context) {
+      const options = await this.fromData(context);
+      if (ctx.aborted) return null;
+      if (options.length) return { from: context.from, options, filter: false };
+    }
+    return this.fromVocabulary(ctx);
+  }
+
+  /** What the data has at this place in the pattern, most frequent first. */
+  private async fromData(c: Context): Promise<Completion[]> {
+    let rows = this.asked.get(c.query);
+    if (!rows) {
+      rows = this.api
+        .sparql(c.query)
+        .then((r) => (r.results?.bindings ?? []).map((b) => b['ob_c_value']).filter((t): t is SparqlTerm => !!t))
+        .catch(() => []);
+      if (this.asked.size > 200) this.asked.clear();
+      this.asked.set(c.query, rows);
+    }
+    const terms = await rows;
+    const ids = terms.map((t) => this.entityId(t)).filter((id): id is string => !!id && !this.labels.has(id));
+    if (ids.length) {
+      try {
+        const { labels } = await this.api.labels([...new Set(ids)].slice(0, 500));
+        for (const id of ids) this.labels.set(id, labels[id] ?? null);
+      } catch {
+        // Without labels the IDs are shown.
+      }
+    }
+    const word = c.word.replace(/^[\w-]*:/, '').toLocaleLowerCase();
+    const options: Completion[] = [];
+    terms.forEach((t, i) => {
+      const text = this.serialize(t);
+      const id = this.entityId(t);
+      const label = id ? this.labels.get(id)?.value : undefined;
+      const hay = `${text} ${label ?? ''}`.toLocaleLowerCase();
+      if (c.word && !hay.includes(word) && !text.startsWith(c.word)) return;
+      options.push({
+        label: text,
+        displayLabel: label ? `${label}` : text,
+        detail: label ? text : undefined,
+        type: c.slot.kind === 'predicate' ? 'property' : t.type === 'uri' ? 'class' : 'text',
+        boost: 99 - Math.min(i, 99),
+        section: c.slot.kind === 'predicate' ? 'Used here' : 'Values here',
+      });
+    });
+    return options;
+  }
+
+  /** A result term as SPARQL source: prefixed name, IRI or literal. */
+  private serialize(t: SparqlTerm): string {
+    if (t.type === 'uri') {
+      for (const p of this.sortedPrefixes()) {
+        const local = t.value.slice(p.iri.length);
+        if (t.value.startsWith(p.iri) && /^[\w-]*$/.test(local)) return `${p.prefix}:${local}`;
+      }
+      return `<${t.value}>`;
+    }
+    if (t.type === 'bnode') return `_:${t.value}`;
+    const s = JSON.stringify(t.value);
+    if (t['xml:lang']) return `${s}@${t['xml:lang']}`;
+    if (t.datatype && !t.datatype.endsWith('#string')) return `${s}^^${this.serialize({ type: 'uri', value: t.datatype })}`;
+    return s;
+  }
+
+  private entityId(t: SparqlTerm): string | undefined {
+    if (t.type !== 'uri') return undefined;
+    for (const p of this.sortedPrefixes()) {
+      if (/^ob(e|d|p|v|q|r|no)$/.test(p.prefix) && t.value.startsWith(p.iri)) {
+        const local = t.value.slice(p.iri.length);
+        return /^[EPS]\d+$/.test(local) ? local : undefined;
+      }
+    }
+    return undefined;
+  }
+
+  private sortedPrefixes(): Prefix[] {
+    return [...this.prefixes()].sort((a, b) => b.iri.length - a.iri.length);
+  }
+
+  /** Keywords, prefixes and searches by name (no data context needed). */
+  private async fromVocabulary(ctx: CompletionContext): Promise<CompletionResult | null> {
     // prefix:local — a prefixed name being typed.
     const pname = ctx.matchBefore(/[A-Za-z][\w-]*:[\w-]*/);
     if (pname) {
@@ -174,7 +274,7 @@ export class SparqlEditor implements OnDestroy {
     const word = ctx.matchBefore(/[A-Za-z_]\w*/);
     if (!word && !ctx.explicit) return null;
     const options: Completion[] = [
-      ...this.prefixes().map((p) => ({
+      ...this.prefixes().map(({ prefix: p }) => ({
         label: `${p}:`,
         type: 'namespace',
         detail: PREFIX_INFO[p] ?? '',

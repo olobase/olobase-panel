@@ -40,11 +40,12 @@ interface Cell {
   template: `
     <h1>Query</h1>
     <p class="muted intro">
-      SPARQL 1.1, read-only. The prefixes below need no <code>PREFIX</code> line. Type <code>obd:</code> or
-      <code>obe:</code> followed by a name to look up properties and entities; Ctrl+Space shows suggestions,
+      SPARQL 1.1, read-only. The prefixes below need no <code>PREFIX</code> line. After a subject or a predicate, suggestions come from the data, given
+      what the query already says; type <code>obd:</code> or <code>obe:</code> followed by a name to look up
+      properties and entities; Ctrl+Space shows suggestions,
       Ctrl+Enter runs the query.
     </p>
-    <ob-sparql-editor [value]="text()" [prefixes]="prefixNames()" (changed)="text.set($event)" (run)="runQuery()" />
+    <ob-sparql-editor [value]="text()" [prefixes]="prefixes.value()?.prefixes ?? []" (changed)="text.set($event)" (run)="runQuery()" />
     <div class="bar">
       <button type="button" class="primary" (click)="runQuery()" [disabled]="busy() || !text().trim()">
         {{ busy() ? 'Running…' : 'Run' }}
@@ -139,7 +140,6 @@ export class QueryPage {
   readonly examples = EXAMPLES;
 
   readonly prefixes = resource({ loader: () => this.api.sparqlPrefixes() });
-  readonly prefixNames = computed(() => (this.prefixes.value()?.prefixes ?? []).map((p) => p.prefix));
   /** Namespace → prefix, longest namespace first. */
   private readonly namespaces = computed(() =>
     [...(this.prefixes.value()?.prefixes ?? [])].sort((a, b) => b.iri.length - a.iri.length),
