@@ -14,6 +14,14 @@
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
     }
   </button>
+  @if (pending() !== null) {
+    <a class="bell" routerLink="/settings/members"
+      [title]="pending() ? pending() + (pending() === 1 ? ' person waits' : ' people wait') + ' for approval' : 'No one waits for approval'"
+      [attr.aria-label]="pending() ? pending() + ' waiting for approval' : 'Members: no one waiting'">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      @if (pending()) { <span class="badge">{{ pending()! > 99 ? '99+' : pending() }}</span> }
+    </a>
+  }
   <a class="connection" routerLink="/login" [title]="settings.server()">
     <span class="dot" [class.write]="settings.canWrite()"></span>
     {{ settings.canWrite() ? (settings.who() || 'Editing') : 'Sign in' }}

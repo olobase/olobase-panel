@@ -32,7 +32,8 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
     <ob-settings-tabs current="providers" />
     <p class="muted">
       People sign in with their account at an OpenID Connect provider (an institution's single sign-on,
-      Google, ORCID, Keycloak, …) or at GitHub; Olobase keeps no user accounts.
+      Google, ORCID, Keycloak, …) or at GitHub. Olobase keeps no passwords; those who sign in become
+      members, whom you approve under Members.
     </p>
 
     @if (list.error(); as e) {
@@ -80,7 +81,7 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
 
         <label for="name">Name</label>
         <input id="name" name="name" [(ngModel)]="f.name" [placeholder]="f.kind === 'github' ? 'GitHub' : 'Company account'" required />
-        <p class="hint muted">On the button: “Sign in with …”.</p>
+        <p class="hint muted">Just the provider, e.g. “GitHub”: the button reads “Sign in with GitHub”.</p>
 
         @if (f.kind === 'oidc') {
           <label for="issuer">Issuer</label>
@@ -113,7 +114,7 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
 
         @if (f.flow === 'server') {
           <label for="secret">Client secret</label>
-          <input id="secret" name="secret" type="password" autocomplete="off" [(ngModel)]="f.secret" [disabled]="!l.secrets || f.removeSecret"
+          <input id="secret" name="secret" type="password" autocomplete="new-password" [(ngModel)]="f.secret" [disabled]="!l.secrets || f.removeSecret"
             [placeholder]="f.hasSecret ? 'Stored; leave empty to keep it' : (f.kind === 'github' ? 'Required' : 'Empty: public client')" />
           @if (!l.secrets) {
             <p class="hint muted">The server cannot store client secrets: set <code>OLOBASE_SECRET_KEY</code> in its configuration.</p>

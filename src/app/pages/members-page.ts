@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { formatDateTime } from '../core/format';
+import { MemberEvents } from '../core/member-events';
 import { Member } from '../core/models';
 import { Settings } from '../core/settings';
 import { SettingsTabs } from './settings-tabs';
@@ -86,6 +87,7 @@ type Filter = Member['status'] | 'all';
 export class MembersPage {
   private readonly api = inject(Api);
   private readonly settings = inject(Settings);
+  private readonly events = inject(MemberEvents);
 
   protected readonly filters: { value: Filter; label: string }[] = [
     { value: 'pending', label: 'Waiting for approval' },
@@ -111,6 +113,7 @@ export class MembersPage {
     try {
       const updated = await this.api.updateMember(m.id, change);
       this.list.reload();
+      this.events.changed();
       const what =
         change.status === 'active' ? (m.status === 'pending' ? 'approved' : 'reactivated')
         : change.status === 'disabled' ? 'suspended; their sessions ended'
@@ -126,6 +129,7 @@ export class MembersPage {
     try {
       await this.api.deleteMember(m.id);
       this.list.reload();
+      this.events.changed();
       this.message.set({ ok: true, text: `Removed ${m.display_name}.` });
     } catch (e) {
       this.message.set({ ok: false, text: this.text(e) });
