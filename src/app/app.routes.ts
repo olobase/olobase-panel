@@ -2,7 +2,6 @@ import { Routes } from '@angular/router';
 
 import { ApiKeysPage } from './pages/api-keys-page';
 import { AuthCallbackPage } from './pages/auth-callback-page';
-import { EditPage } from './edit/edit-page';
 import { EntityPage } from './pages/entity-page';
 import { HistoryPage } from './pages/history-page';
 import { ListPage } from './pages/list-page';
@@ -28,8 +27,8 @@ export const routes: Routes = [
   { path: 'settings/sign-in-providers', component: OidcProvidersPage, title: 'Sign-in providers · Olobase' },
   { path: 'settings', component: SettingsPage, title: 'Settings · Olobase' },
   { path: 'entity/:id', component: EntityPage, title: 'Olobase' },
-  { path: 'new/:kind', component: EditPage, title: 'Create · Olobase' },
-  { path: 'entity/:id/edit', component: EditPage, title: 'Edit · Olobase' },
+  { path: 'new/:kind', loadComponent: () => import('./edit/edit-page').then((m) => m.EditPage), title: 'Create · Olobase' },
+  { path: 'entity/:id/edit', loadComponent: () => import('./edit/edit-page').then((m) => m.EditPage), title: 'Edit · Olobase' },
   { path: 'entity/:id/history', component: HistoryPage, title: 'History · Olobase' },
   { path: 'entity/:id/rev/:rev', component: RevisionPage, title: 'Revision · Olobase' },
   { path: '**', redirectTo: '' },

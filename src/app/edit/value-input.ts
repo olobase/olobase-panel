@@ -6,12 +6,7 @@ import { siteConfig } from '../core/site-config';
 import { EntityPicker } from './entity-picker';
 import { MapPicker, PickedPoint } from './map-picker';
 import { QuantityInput } from './quantity-input';
-
-const PRECISIONS = [
-  'billion_years', 'hundred_million_years', 'ten_million_years', 'million_years',
-  'hundred_thousand_years', 'ten_thousand_years', 'millennium', 'century', 'decade',
-  'year', 'month', 'day', 'hour', 'minute', 'second',
-];
+import { TimeInput } from './time-input';
 
 /** An empty value of a datatype, as a starting point for the editor. */
 export function emptyValue(datatype: Datatype, lang: string): Value {
@@ -33,15 +28,6 @@ export function emptyValue(datatype: Datatype, lang: string): Value {
   }
 }
 
-/** The precision a typed date suggests: `1843` → year, `1843-07` → month, … */
-function precisionOf(value: string): string | undefined {
-  const v = value.replace(/^[+-]/, '');
-  if (/^\d{4,}$/.test(v)) return 'year';
-  if (/^\d{4,}-\d{2}$/.test(v)) return 'month';
-  if (/^\d{4,}-\d{2}-\d{2}$/.test(v)) return 'day';
-  if (/T\d{2}:\d{2}:\d{2}/.test(v)) return 'second';
-  return undefined;
-}
 
 /**
  * Edits one value position (main value, qualifier or reference value): a
@@ -49,7 +35,7 @@ function precisionOf(value: string): string | undefined {
  */
 @Component({
   selector: 'ob-value-input',
-  imports: [EntityPicker, MapPicker, QuantityInput],
+  imports: [EntityPicker, MapPicker, QuantityInput, TimeInput],
   template: `
     <div class="value-input">
       <select class="snak" aria-label="Kind of value" (change)="setSnakType($any($event.target).value)">
@@ -76,14 +62,7 @@ function precisionOf(value: string): string | undefined {
             <ob-quantity-input [q]="v" [labels]="labels()" [property]="property()" (change)="patch($event)" />
           }
           @case ('time') {
-            <input class="date" type="text" placeholder="YYYY-MM-DD" [value]="v.value" (input)="setTime(str($event))" aria-label="Date" />
-            <select class="precision" (change)="patch({ precision: str($event) })" aria-label="Precision">
-              @for (p of precisions; track p) { <option [value]="p" [selected]="p === v.precision">{{ p.replaceAll('_', ' ') }}</option> }
-            </select>
-            <select (change)="patch({ calendar: str($event) })" aria-label="Calendar">
-              <option value="gregorian" [selected]="v.calendar === 'gregorian'">Gregorian</option>
-              <option value="julian" [selected]="v.calendar === 'julian'">Julian</option>
-            </select>
+            <ob-time-input [t]="v" (change)="patch($event)" />
           }
           @case ('globe_coordinate') {
             <input class="num" type="number" step="any" placeholder="Latitude" [value]="isNaN(v.lat) ? '' : v.lat" (input)="patch({ lat: num($event) })" aria-label="Latitude" />
@@ -132,7 +111,6 @@ export class ValueInput {
   readonly types = input<string[]>([]);
   protected readonly typesHint = computed(() => this.types().map((t) => this.labels()[t] ?? t).join(' or '));
 
-  protected readonly precisions = PRECISIONS;
   protected readonly mapsOn = !!siteConfig().mapTiles;
   protected readonly mapOpen = signal(false);
   protected readonly isNaN = Number.isNaN;
@@ -160,11 +138,6 @@ export class ValueInput {
 
   protected setPoint(p: PickedPoint): void {
     this.patch({ lat: p.lat, lon: p.lon, precision: p.precision });
-  }
-
-  protected setTime(value: string): void {
-    const precision = precisionOf(value);
-    this.patch(precision ? { value, precision } : { value });
   }
 
   protected str(e: Event): string {
