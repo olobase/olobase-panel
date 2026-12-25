@@ -5,6 +5,7 @@ import { Api, ApiError } from '../core/api';
 import { OidcProvider, OidcProviderInput, OidcProviderList } from '../core/models';
 import { Oidc } from '../core/oidc';
 import { Settings } from '../core/settings';
+import { PRESETS, ProviderPreset } from './provider-presets';
 import { SettingsTabs } from './settings-tabs';
 
 const BLANK: OidcProviderInput = {
@@ -73,6 +74,25 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
     @if (form(); as f) {
       <h2>{{ editing() ? 'Edit ' + f.name : 'New sign-in provider' }}</h2>
       <form class="provider" (submit)="$event.preventDefault(); save()">
+        @if (!editing()) {
+          <label for="preset">Template</label>
+          <select id="preset" name="preset" [ngModel]="preset()?.id ?? ''" (ngModelChange)="usePreset(f, $event)">
+            <option value="">None: fill in by hand</option>
+            @for (p of presets; track p.id) { <option [value]="p.id">{{ p.label }}</option> }
+          </select>
+          @if (preset(); as p) {
+            <div class="preset-info">
+              @if (p.console) { <p>Create the client at <a [href]="p.console.url" target="_blank" rel="noopener">{{ p.console.text }}</a>, with the redirect URI below; then paste its client ID and secret here.</p> }
+              @if (p.note) { <p class="muted">{{ p.note }}</p> }
+            </div>
+            @if (p.placeholder; as ph) {
+              <label for="placeholder">{{ ph.label }}</label>
+              <input id="placeholder" name="placeholder" [ngModel]="part()" (ngModelChange)="setPart(f, p, $event)" required />
+              <p class="hint muted">{{ ph.hint }}</p>
+            }
+          }
+        }
+
         <label for="kind">Provider</label>
         <select id="kind" name="kind" [(ngModel)]="f.kind" (ngModelChange)="kindChanged(f)">
           <option value="oidc">OpenID Connect</option>
@@ -170,22 +190,25 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
     }
   `,
   styles: `
+    .preset-info { background: var(--info-bg); border: 1px solid var(--info-line); border-radius: 6px; padding: 0.5rem 0.75rem; font-size: 0.9rem; }
+    .preset-info p { margin: 0.2rem 0; }
     .redirect { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.25rem; }
     .redirect-label { margin: 1rem 0 0; font-weight: 600; }
     .provider select { width: 100%; }
-    .flow { border: 1px solid var(--border); border-radius: 4px; margin-top: 1rem; padding: 0.5rem 0.75rem; }
+    .flow { border: 1px solid var(--line); border-radius: 4px; margin-top: 1rem; padding: 0.5rem 0.75rem; }
     .flow .check { margin-top: 0.5rem; }
     .small { font-size: 0.85rem; }
     .providers { border-collapse: collapse; width: 100%; margin: 1rem 0; }
-    .providers th, .providers td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); }
+    .providers th, .providers td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
     .providers tr.off td:not(.row-actions) { opacity: 0.6; }
     .row-actions { text-align: right; white-space: nowrap; }
     .bad { color: var(--danger, #b00020); cursor: help; }
     .provider { max-width: 32rem; }
-    .provider input:not([type='checkbox']) { width: 100%; }
+    .provider input:not([type='checkbox']):not([type='radio']) { width: 100%; }
+    .check { display: flex; align-items: center; gap: 0.45rem; }
     .hint { font-size: 0.85rem; margin: 0.25rem 0 0; }
     details { margin-top: 1rem; }
-    .check { display: block; margin-top: 1rem; }
+    .check { margin-top: 1rem; }
     .actions { margin-top: 1.25rem; display: flex; gap: 0.5rem; }
   `,
 })
@@ -204,11 +227,34 @@ export class OidcProvidersPage {
   protected readonly busy = signal(false);
   protected readonly copied = signal(false);
   protected readonly message = signal<{ ok: boolean; text: string; details: string[] } | null>(null);
+  protected readonly presets = PRESETS;
+  protected readonly preset = signal<ProviderPreset | null>(null);
+  /** The part of the issuer a template asks for (tenant, realm URL). */
+  protected readonly part = signal('');
+
+  protected usePreset(f: Form, id: string): void {
+    const p = PRESETS.find((x) => x.id === id) ?? null;
+    this.preset.set(p);
+    this.part.set('');
+    const base = p ? { ...BLANK, ...p.values } : BLANK;
+    const flow = this.list.value()?.server_sign_in || base.kind === 'github' ? base.flow : 'browser';
+    Object.assign(f, base, { flow, client_id: f.client_id, secret: f.secret });
+    if (p?.placeholder) f.issuer = p.placeholder.issuer('');
+    this.form.set({ ...f });
+  }
+
+  protected setPart(f: Form, p: ProviderPreset, value: string): void {
+    this.part.set(value);
+    f.issuer = p.placeholder!.issuer(value.trim());
+    this.form.set({ ...f });
+  }
 
   protected add(): void {
     this.editing.set(null);
     const flow = this.list.value()?.server_sign_in ? 'server' : 'browser';
     this.form.set({ ...BLANK, flow, secret: '', removeSecret: false, hasSecret: false });
+    this.preset.set(null);
+    this.part.set('');
     this.message.set(null);
   }
 
