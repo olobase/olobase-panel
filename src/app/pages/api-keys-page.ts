@@ -1,19 +1,18 @@
 import { Component, inject, resource, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { formatDateTime } from '../core/format';
 import { ApiKey } from '../core/models';
 import { Settings } from '../core/settings';
+import { SettingsTabs } from './settings-tabs';
 
 /** `/settings/api-keys`: keys for scripts and bots (built-in admin only). */
 @Component({
   selector: 'ob-api-keys-page',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, SettingsTabs],
   template: `
-    <p class="crumbs"><a routerLink="/settings">Settings</a> ›</p>
-    <h1>API keys</h1>
+    <ob-settings-tabs current="keys" />
     <p class="muted">
       For scripts, importers and bots. Give each its own key: the history shows the key's name as the author
       (<code>token:&lt;name&gt;</code>), and you can revoke one without touching the others.
@@ -73,7 +72,6 @@ import { Settings } from '../core/settings';
     }
   `,
   styles: `
-    .crumbs { margin: 0; font-size: 0.85rem; }
     .keys { border-collapse: collapse; width: 100%; margin: 1rem 0; }
     .keys th, .keys td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); }
     .keys tr.expired td:not(.row-actions) { opacity: 0.55; }

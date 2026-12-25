@@ -5,16 +5,16 @@ import { Api, ApiError } from '../core/api';
 import { formatDateTime } from '../core/format';
 import { Member } from '../core/models';
 import { Settings } from '../core/settings';
+import { SettingsTabs } from './settings-tabs';
 
 type Filter = Member['status'] | 'all';
 
 /** `/settings/members`: people who signed in through a provider (admins only). */
 @Component({
   selector: 'ob-members-page',
-  imports: [RouterLink],
+  imports: [RouterLink, SettingsTabs],
   template: `
-    <p class="crumbs"><a routerLink="/settings">Settings</a> ›</p>
-    <h1>Members</h1>
+    <ob-settings-tabs current="members" />
     <p class="muted">
       People who signed in with a <a routerLink="/settings/sign-in-providers">sign-in provider</a>. Olobase keeps
       no passwords: who someone is stays with the provider. Here you decide who may edit.
@@ -67,7 +67,6 @@ type Filter = Member['status'] | 'all';
     }
   `,
   styles: `
-    .crumbs { margin: 0; font-size: 0.85rem; }
     .filters { display: inline-flex; margin: 0.5rem 0 1rem; }
     .filters button { border-radius: 0; }
     .filters button:first-child { border-radius: 4px 0 0 4px; }

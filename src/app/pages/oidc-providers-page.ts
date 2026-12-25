@@ -1,11 +1,11 @@
 import { Component, inject, resource, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { OidcProvider, OidcProviderInput, OidcProviderList } from '../core/models';
 import { Oidc } from '../core/oidc';
 import { Settings } from '../core/settings';
+import { SettingsTabs } from './settings-tabs';
 
 const BLANK: OidcProviderInput = {
   name: '',
@@ -27,10 +27,9 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
 /** `/settings/sign-in-providers`: OpenID Connect providers (built-in admin only). */
 @Component({
   selector: 'ob-oidc-providers-page',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, SettingsTabs],
   template: `
-    <p class="crumbs"><a routerLink="/settings">Settings</a> ›</p>
-    <h1>Sign-in providers</h1>
+    <ob-settings-tabs current="providers" />
     <p class="muted">
       People sign in with their account at an OpenID Connect provider (an institution's single sign-on,
       Google, ORCID, Keycloak, …) or at GitHub; Olobase keeps no user accounts.
@@ -170,7 +169,6 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
     }
   `,
   styles: `
-    .crumbs { margin: 0; font-size: 0.85rem; }
     .redirect { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.25rem; }
     .redirect-label { margin: 1rem 0 0; font-weight: 600; }
     .provider select { width: 100%; }

@@ -1,17 +1,18 @@
-import { Component, inject, resource, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { Health } from '../core/models';
 import { Settings, Theme } from '../core/settings';
+import { SettingsTabs } from './settings-tabs';
 
 /** `/settings`: which server to use, the language, and a static token for those who use one. */
 @Component({
   selector: 'ob-settings-page',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, SettingsTabs],
   template: `
-    <h1>Settings</h1>
+    <ob-settings-tabs current="general" />
     <form class="settings" (submit)="$event.preventDefault(); save()">
       <label for="server">Server</label>
       <input id="server" name="server" [(ngModel)]="server" placeholder="http://localhost:8080" required />
@@ -34,18 +35,6 @@ import { Settings, Theme } from '../core/settings';
 
     @if (status(); as s) {
       <div class="notice" [class.info]="s.ok" [class.error]="!s.ok">{{ s.text }}</div>
-    }
-
-    @if (me.value()?.admin) {
-      <h2>Members</h2>
-      <p>People who signed in with Google, ORCID, GitHub or your institution's account. Approve new ones,
-        suspend, make admins. <a routerLink="/settings/members">Manage members</a></p>
-      <h2>Sign-in providers</h2>
-      <p>Let people sign in with an account at an OpenID Connect provider (Keycloak, Microsoft Entra ID, Google, …).
-        <a routerLink="/settings/sign-in-providers">Manage sign-in providers</a></p>
-      <h2>API keys</h2>
-      <p>Keys for scripts, importers and bots; their edits show the key's name in the history.
-        <a routerLink="/settings/api-keys">Manage API keys</a></p>
     }
 
     <h2>Appearance</h2>
@@ -82,11 +71,6 @@ export class SettingsPage {
   protected server = this.settings.server();
   // A provider's token stays in memory and out of this field.
   protected token = this.settings.viaProvider() ? '' : this.settings.token();
-  /** Whether the built-in admin is signed in (they manage sign-in providers). */
-  protected readonly me = resource({
-    params: () => this.settings.token() || undefined,
-    loader: ({ params }) => this.api.whoami(params),
-  });
   protected lang = this.settings.lang();
   protected readonly status = signal<{ ok: boolean; text: string } | null>(null);
 
