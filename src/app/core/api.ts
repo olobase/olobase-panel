@@ -18,6 +18,8 @@ import {
   OidcProviderList,
   Revision,
   SearchPage,
+  SparqlResults,
+  Term,
   Violation,
 } from './models';
 import { Settings } from './settings';
@@ -61,6 +63,36 @@ export class Api {
 
   search(q: string, params: { kind?: EntityKind; type?: string; limit?: number; offset?: number } = {}): Promise<SearchPage> {
     return this.get('/search', { q, lang: this.settings.lang(), ...params });
+  }
+
+  /** One label per ID (at most 500), in the panel's language. */
+  labels(ids: string[]): Promise<{ labels: Record<string, Term> }> {
+    return this.get('/labels', { ids: ids.join(','), lang: this.settings.lang() });
+  }
+
+  sparqlPrefixes(): Promise<{ prefixes: { prefix: string; iri: string }[] }> {
+    return this.get('/sparql/prefixes');
+  }
+
+  /**
+   * Runs a read-only SPARQL query. Errors from the query engine (syntax and
+   * the like) come back as `sparql_error` with the engine's message.
+   */
+  async sparql(query: string): Promise<SparqlResults> {
+    try {
+      return await firstValueFrom(
+        this.http.post<SparqlResults>(this.settings.server() + '/sparql', new HttpParams().set('query', query), {
+          headers: { Accept: 'application/sparql-results+json' },
+          cache: 'no-cache',
+        }),
+      );
+    } catch (e) {
+      if (e instanceof HttpErrorResponse && e.error && typeof e.error === 'object' && !e.error.error) {
+        const msg = e.error.exception ?? e.error.message ?? JSON.stringify(e.error);
+        throw new ApiError(e.status, { code: 'sparql_error', message: String(msg) });
+      }
+      throw toApiError(e);
+    }
   }
 
   recentChanges(params: { kind?: EntityKind; before?: number; limit?: number } = {}): Promise<ChangesPage> {

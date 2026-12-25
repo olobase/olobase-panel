@@ -20,6 +20,7 @@ export const routes: Routes = [
   { path: 'properties', component: ListPage, data: { kind: 'property' }, title: 'Properties · Olobase' },
   { path: 'schemas', component: ListPage, data: { kind: 'schema' }, title: 'Schemas · Olobase' },
   { path: 'search', component: SearchPage, title: 'Search · Olobase' },
+  { path: 'query', loadComponent: () => import('./query/query-page').then((m) => m.QueryPage), title: 'Query · Olobase' },
   { path: 'login', component: LoginPage, title: 'Sign in · Olobase' },
   { path: 'auth/callback', component: AuthCallbackPage, title: 'Signing in · Olobase' },
   { path: 'settings/members', component: MembersPage, title: 'Members · Olobase' },

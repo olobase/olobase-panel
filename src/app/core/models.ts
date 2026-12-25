@@ -263,3 +263,17 @@ export interface Member {
   created_at: string;
   last_seen_at: string | null;
 }
+
+/** A term in SPARQL 1.1 Query Results JSON. */
+export interface SparqlTerm {
+  type: 'uri' | 'literal' | 'bnode' | 'typed-literal';
+  value: string;
+  'xml:lang'?: string;
+  datatype?: string;
+}
+
+export interface SparqlResults {
+  head: { vars?: string[] };
+  results?: { bindings: Record<string, SparqlTerm>[] };
+  boolean?: boolean;
+}
