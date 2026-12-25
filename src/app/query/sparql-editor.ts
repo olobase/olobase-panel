@@ -50,6 +50,9 @@ const PREFIX_INFO: Record<string, string> = {
   obr: 'reference → value (obr:P1)',
   obs: 'statement nodes',
   obno: 'class of entities with “no value” (obno:P1)',
+  obvn: 'statement → quantity value node: amount, unit, bounds (obvn:P1)',
+  obqn: 'statement → qualifier quantity node (obqn:P1)',
+  obrn: 'reference → quantity node (obrn:P1)',
   ob: 'Olobase vocabulary (ob:rank, ob:Item …)',
 };
 
@@ -57,7 +60,7 @@ const PREFIX_INFO: Record<string, string> = {
 const OB_TERMS = [
   'Item', 'Property', 'Schema', 'Statement', 'PreferredRank', 'NormalRank', 'DeprecatedRank',
   'rank', 'reference', 'qualifier', 'property', 'datatype', 'key', 'appliesTo', 'field', 'required',
-  'multiple', 'order', 'target',
+  'multiple', 'order', 'target', 'QuantityValue', 'amount', 'unit', 'lowerBound', 'upperBound',
   'String', 'Text', 'ExternalId', 'Url', 'Quantity', 'Time', 'GlobeCoordinate',
 ];
 
@@ -198,11 +201,21 @@ export class SparqlEditor implements OnDestroy {
         const p = node.property;
         const section = `Statement of ${model.property(p)?.label?.value ?? p}`;
         add({ label: `obv:${p}`, detail: 'main value', type: 'property', section });
+        if (model.property(p)?.datatype === 'quantity') {
+          add({ label: `obvn:${p}`, detail: 'value node: amount, unit, bounds', type: 'property', section });
+        }
         add({ label: 'ob:rank', detail: 'preferred / normal / deprecated', type: 'property', section });
         for (const q of model.fieldsOf(p).flatMap((f) => f.qualifiers ?? [])) {
           add({ label: `obq:${q.property}`, detail: `qualifier · ${model.describe(q.property)}`, type: 'property', section });
         }
         add({ label: 'ob:reference', detail: 'reference node (obr:… inside)', type: 'property', section });
+      }
+      if (model.isQuantityNode(doc, c.slot.subject)) {
+        const section = 'Quantity value';
+        add({ label: 'ob:amount', detail: 'xsd:decimal', type: 'property', section });
+        add({ label: 'ob:unit', detail: 'an item (obe:…)', type: 'property', section });
+        add({ label: 'ob:lowerBound', detail: 'xsd:decimal', type: 'property', section });
+        add({ label: 'ob:upperBound', detail: 'xsd:decimal', type: 'property', section });
       }
       for (const schema of model.schemasFor(doc, c.slot.subject)) {
         const section = `Schema: ${schema.label?.value ?? schema.id}`;
@@ -356,7 +369,7 @@ export class SparqlEditor implements OnDestroy {
   private entityId(t: SparqlTerm): string | undefined {
     if (t.type !== 'uri') return undefined;
     for (const p of this.sortedPrefixes()) {
-      if (/^ob(e|d|p|v|q|r|no)$/.test(p.prefix) && t.value.startsWith(p.iri)) {
+      if (/^ob(e|d|p|v|q|r|no|vn|qn|rn)$/.test(p.prefix) && t.value.startsWith(p.iri)) {
         const local = t.value.slice(p.iri.length);
         return /^[EPS]\d+$/.test(local) ? local : undefined;
       }

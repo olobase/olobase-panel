@@ -5,6 +5,7 @@ import { Settings } from '../core/settings';
 import { siteConfig } from '../core/site-config';
 import { EntityPicker } from './entity-picker';
 import { MapPicker, PickedPoint } from './map-picker';
+import { QuantityInput } from './quantity-input';
 
 const PRECISIONS = [
   'billion_years', 'hundred_million_years', 'ten_million_years', 'million_years',
@@ -48,7 +49,7 @@ function precisionOf(value: string): string | undefined {
  */
 @Component({
   selector: 'ob-value-input',
-  imports: [EntityPicker, MapPicker],
+  imports: [EntityPicker, MapPicker, QuantityInput],
   template: `
     <div class="value-input">
       <select class="snak" aria-label="Kind of value" (change)="setSnakType($any($event.target).value)">
@@ -72,9 +73,7 @@ function precisionOf(value: string): string | undefined {
             <input class="lang" type="text" [value]="v.lang" (input)="patch({ lang: str($event) })" aria-label="Language" title="Language (BCP 47)" />
           }
           @case ('quantity') {
-            <input class="num" type="text" inputmode="decimal" placeholder="Amount" [value]="v.amount" (input)="patch({ amount: str($event) })" aria-label="Amount" />
-            <ob-entity-picker class="grow" kind="item" hint="Unit (optional)" [value]="v.unit ?? ''" [label]="labelOf(v.unit)" (valueChange)="patch({ unit: $event || undefined })" />
-            @if (v.bounds) { <span class="muted small" title="Bounds are kept; edit them in Source">± {{ v.bounds.lower }}…{{ v.bounds.upper }}</span> }
+            <ob-quantity-input [q]="v" [labels]="labels()" [property]="property()" (change)="patch($event)" />
           }
           @case ('time') {
             <input class="date" type="text" placeholder="YYYY-MM-DD" [value]="v.value" (input)="setTime(str($event))" aria-label="Date" />
@@ -109,7 +108,7 @@ function precisionOf(value: string): string | undefined {
     </div>
   `,
   styles: `
-    .value-input { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+    .value-input { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: flex-start; }
     .grow { flex: 1 1 12rem; min-width: 10rem; }
     .snak { width: 8rem; }
     .lang { width: 4.5rem; }
@@ -127,6 +126,8 @@ export class ValueInput {
   readonly datatype = input.required<Datatype>();
   /** Labels of entities the document points to, by ID. */
   readonly labels = input<Record<string, string>>({});
+  /** The property (ID or key); quantities suggest the units it is used with. */
+  readonly property = input<string>('');
   /** Item values: only these types are suggested. */
   readonly types = input<string[]>([]);
   protected readonly typesHint = computed(() => this.types().map((t) => this.labels()[t] ?? t).join(' or '));

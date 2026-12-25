@@ -37,7 +37,7 @@ export interface DataModel {
 export type Triple = [string, string, string];
 
 /** Prefixes whose local name is a property ID. */
-export const PROPERTY_PREFIXES = ['obd', 'obp', 'obv', 'obq', 'obr', 'obno'];
+export const PROPERTY_PREFIXES = ['obd', 'obp', 'obv', 'obq', 'obr', 'obno', 'obvn', 'obqn', 'obrn'];
 
 const STRUCTURE = /^(FILTER|OPTIONAL|BIND|VALUES|MINUS|UNION|GRAPH|SERVICE|SELECT|WHERE|ORDER|GROUP|HAVING|LIMIT|OFFSET|NOT|EXISTS|PREFIX|BASE|DISTINCT|AS|BY)$/i;
 
@@ -148,6 +148,11 @@ export class Model {
       }
     }
     return null;
+  }
+
+  /** `subject` is a quantity value node: `?x obvn:P5 subject` (or obqn:, obrn:). */
+  isQuantityNode(src: string, subject: string): boolean {
+    return triples(src).some(([, p, o]) => o === subject && /^ob(vn|qn|rn):P\d+$/.test(p));
   }
 
   /** The schema fields for `property`, across all schemas. */

@@ -230,7 +230,7 @@ export class QueryPage {
   /** `E5` for an entity or property IRI (obe:E5, obd:P1 …). */
   private entityId(iri: string): string | undefined {
     for (const p of this.namespaces()) {
-      if (iri.startsWith(p.iri) && /^ob(e|d|p|v|q|r|no)$/.test(p.prefix)) {
+      if (iri.startsWith(p.iri) && /^ob(e|d|p|v|q|r|no|vn|qn|rn)$/.test(p.prefix)) {
         const local = iri.slice(p.iri.length);
         return /^[EPS]\d+$/.test(local) ? local : undefined;
       }

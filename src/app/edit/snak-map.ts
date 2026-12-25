@@ -23,6 +23,7 @@ import { ValueInput, emptyValue } from './value-input';
           (snakChange)="set(line.property, line.index, $event)"
           [datatype]="datatypeOf(line.property)"
           [labels]="labels()"
+          [property]="line.property"
         />
         <button type="button" class="icon" title="Remove" (click)="remove(line.property, line.index)">×</button>
         @if (error(line); as msg) { <div class="field-error">{{ msg }}</div> }
