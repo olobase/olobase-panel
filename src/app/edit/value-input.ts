@@ -1,8 +1,10 @@
-import { Component, computed, inject, input, model } from '@angular/core';
+import { Component, computed, inject, input, model, signal } from '@angular/core';
 
 import { Datatype, Snak, Value } from '../core/models';
 import { Settings } from '../core/settings';
+import { siteConfig } from '../core/site-config';
 import { EntityPicker } from './entity-picker';
+import { MapPicker, PickedPoint } from './map-picker';
 
 const PRECISIONS = [
   'billion_years', 'hundred_million_years', 'ten_million_years', 'million_years',
@@ -46,7 +48,7 @@ function precisionOf(value: string): string | undefined {
  */
 @Component({
   selector: 'ob-value-input',
-  imports: [EntityPicker],
+  imports: [EntityPicker, MapPicker],
   template: `
     <div class="value-input">
       <select class="snak" aria-label="Kind of value" (change)="setSnakType($any($event.target).value)">
@@ -88,6 +90,14 @@ function precisionOf(value: string): string | undefined {
             <input class="num" type="number" step="any" placeholder="Latitude" [value]="isNaN(v.lat) ? '' : v.lat" (input)="patch({ lat: num($event) })" aria-label="Latitude" />
             <input class="num" type="number" step="any" placeholder="Longitude" [value]="isNaN(v.lon) ? '' : v.lon" (input)="patch({ lon: num($event) })" aria-label="Longitude" />
             <input class="num" type="number" step="any" [value]="v.precision" (input)="patch({ precision: num($event) })" aria-label="Precision in degrees" title="Precision in degrees" />
+            @if (mapsOn && !v.globe) {
+              <button type="button" class="map-toggle" [attr.aria-expanded]="mapOpen()" (click)="mapOpen.set(!mapOpen())">
+                {{ mapOpen() ? 'Hide map' : 'Map' }}
+              </button>
+              @if (mapOpen()) {
+                <ob-map-picker [lat]="v.lat" [lon]="v.lon" [precision]="v.precision" (pick)="setPoint($event)" />
+              }
+            }
           }
           @default {
             <input class="grow" type="text" [placeholder]="v.type === 'external_id' ? 'Identifier, e.g. Q42' : 'Value'" [value]="$any(v).value" (input)="patch({ value: str($event) })" />
@@ -122,6 +132,8 @@ export class ValueInput {
   protected readonly typesHint = computed(() => this.types().map((t) => this.labels()[t] ?? t).join(' or '));
 
   protected readonly precisions = PRECISIONS;
+  protected readonly mapsOn = !!siteConfig().mapTiles;
+  protected readonly mapOpen = signal(false);
   protected readonly isNaN = Number.isNaN;
   /** Kept when switching to unknown / no value and back, so nothing typed is lost. */
   private lastValue: Value | undefined;
@@ -143,6 +155,10 @@ export class ValueInput {
 
   protected patch(change: Record<string, unknown>): void {
     this.snak.set({ ...this.value()!, ...change } as Value);
+  }
+
+  protected setPoint(p: PickedPoint): void {
+    this.patch({ lat: p.lat, lon: p.lon, precision: p.precision });
   }
 
   protected setTime(value: string): void {
