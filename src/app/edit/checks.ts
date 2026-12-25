@@ -96,7 +96,7 @@ export function checkDraft(d: Draft): FieldErrors {
   }
   if (d.kind === 'schema') {
     const applies = parse(d.appliesTo);
-    if (!d.appliesTo.trim()) e['applies'] = 'Say which items the schema applies to, e.g. { "instance_of": ["E3"] }.';
+    if (!d.appliesTo.trim()) e['applies'] = 'Choose at least one type under Applies to.';
     else if (applies.error) e['applies'] = applies.error;
     else if (!isObject(applies.value)) e['applies'] = 'An object: { "instance_of": ["E3"] }.';
     const fields = parse(d.fields);

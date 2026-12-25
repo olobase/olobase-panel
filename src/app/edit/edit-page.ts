@@ -10,6 +10,7 @@ import { Settings } from '../core/settings';
 import { EntityTabs } from '../pages/entity-tabs';
 import { FieldErrors, checkDraft, fieldOfPath, isBlank } from './checks';
 import { Conflict, Side, describe, resolve } from './conflicts';
+import { SchemaEditor } from './schema-editor';
 import { FormSchema, applicable, expectations, qualifierFields, targetTypes, toFormSchema, typeProperty } from './schema-form';
 import { PropertyAdd } from './property-add';
 import { SnakMapEditor } from './snak-map';
@@ -49,7 +50,7 @@ interface Failure {
  */
 @Component({
   selector: 'ob-edit-page',
-  imports: [FormsModule, RouterLink, EntityTabs, ValueInput, PropertyAdd, SnakMapEditor],
+  imports: [FormsModule, RouterLink, EntityTabs, ValueInput, PropertyAdd, SnakMapEditor, SchemaEditor],
   templateUrl: './edit-page.html',
   styleUrl: './edit-page.css',
 })
@@ -118,6 +119,8 @@ export class EditPage {
   protected readonly expected = computed(() => expectations(this.applicableSchemas()));
   /** The type property, e.g. `instance_of`; known once a schema is loaded. */
   protected readonly typeKey = computed(() => typeProperty(this.schemas()));
+  /** For the schema editor: a property's label by key. */
+  protected readonly labelFn = (p: string) => this.propertyLabel(p);
   /** Properties already given an empty slot from a schema (not again after removal). */
   private seeded = new Set<string>();
 

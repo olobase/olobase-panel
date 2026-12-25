@@ -189,3 +189,6 @@ label { display: block; font-size: 0.9rem; font-weight: 500; margin: 0.75rem 0 0
 table.plain { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
 table.plain th, table.plain td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.plain th { font-weight: 600; color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em; }
+
+/* Checked boxes and radios in the brand colour. */
+input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }

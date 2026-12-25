@@ -1,0 +1,335 @@
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+
+import { Api } from '../core/api';
+import { Datatype, SchemaField } from '../core/models';
+import { EntityPicker } from './entity-picker';
+import { PropertyAdd } from './property-add';
+
+/** One field as the editor holds it. */
+interface Field {
+  property: string;
+  type: Datatype;
+  required: boolean;
+  multiple: boolean;
+  /** Item fields: the expected types, by type property. */
+  target: Record<string, string[]>;
+  qualifiers: Field[];
+}
+
+function fromJson(f: SchemaField): Field {
+  return {
+    property: f.property,
+    type: f.type,
+    required: !!f.required,
+    multiple: f.multiple !== false,
+    target: f.target ?? {},
+    qualifiers: (f.qualifiers ?? []).map(fromJson),
+  };
+}
+
+function toJson(f: Field, nested = false): SchemaField {
+  const out: SchemaField = { property: f.property, type: f.type };
+  if (f.required) out.required = true;
+  if (!f.multiple) out.multiple = false;
+  const target = Object.fromEntries(Object.entries(f.target).filter(([, ids]) => ids.length));
+  if (f.type === 'item' && Object.keys(target).length) out.target = target;
+  if (!nested && f.qualifiers.length) out.qualifiers = f.qualifiers.map((q) => toJson(q, true));
+  return out;
+}
+
+/**
+ * Edits a schema's `applies_to` and `fields` without JSON: which items it is
+ * for, and the expected properties in form order, with required, one or
+ * several values, expected types of linked items and expected qualifiers.
+ * The JSON stays one click away.
+ */
+@Component({
+  selector: 'ob-schema-editor',
+  imports: [EntityPicker, PropertyAdd],
+  template: `
+    @if (raw()) {
+      <div class="grid">
+        <label for="applies">Applies to</label>
+        <textarea id="applies" rows="3" class="mono" [value]="appliesTo()" (input)="appliesToChange.emit(str($event))" [class.invalid]="!!appliesError()"
+          placeholder='{ "instance_of": ["E3"] }'></textarea>
+        <label for="fields">Fields</label>
+        <textarea id="fields" rows="12" class="mono" [value]="fields()" (input)="fieldsChange.emit(str($event))" [class.invalid]="!!fieldsError()"
+          placeholder='[{ "property": "start_time", "type": "time", "required": true }]'></textarea>
+      </div>
+      <p class="muted small">
+        <button type="button" class="link" (click)="toVisual()">Back to the form</button>
+        @if (parseError()) { <span class="err"> · {{ parseError() }}</span> }
+      </p>
+    } @else {
+      <h3>Applies to</h3>
+      <div class="applies">
+        <span>Items whose</span>
+        <input class="key" [value]="typeKey()" (change)="setTypeKey(str($event))" aria-label="Type property (key)" title="The type property, by key" />
+        <span>is</span>
+        @for (id of types(); track id) {
+          <span class="chip">{{ labelOf(id) }} <code>{{ id }}</code>
+            <button type="button" class="x" [attr.aria-label]="'Remove ' + labelOf(id)" (click)="removeType(id)">×</button></span>
+        }
+        <ob-entity-picker class="picker" kind="item" hint="Add a type, e.g. event" [value]="''" (valueChange)="addType($event)" />
+      </div>
+      @if (!types().length) { <p class="err small">Choose at least one type: the form uses the schema for items of these types.</p> }
+
+      <h3>Fields <span class="muted small">in form order</span></h3>
+      @if (list().length) {
+        <table class="fields">
+          <thead><tr><th>Property</th><th>Required</th><th>Several values</th><th>Linked items should be</th><th></th></tr></thead>
+          <tbody>
+            @for (f of list(); track f.property; let i = $index, first = $first, last = $last) {
+              <tr>
+                <td>
+                  <strong>{{ propertyLabel()(f.property) }}</strong> <code class="small">{{ f.property }}</code>
+                  <span class="muted small"> · {{ f.type }}</span>
+                </td>
+                <td><input type="checkbox" [checked]="f.required" (change)="patch(i, { required: checked($event) })" [attr.aria-label]="'Required: ' + f.property" /></td>
+                <td><input type="checkbox" [checked]="f.multiple" (change)="patch(i, { multiple: checked($event) })" [attr.aria-label]="'Several values: ' + f.property" /></td>
+                <td>
+                  @if (f.type === 'item') {
+                    @for (id of targetIds(f); track id) {
+                      <span class="chip">{{ labelOf(id) }} <button type="button" class="x" [attr.aria-label]="'Remove ' + labelOf(id)" (click)="removeTarget(i, id)">×</button></span>
+                    }
+                    <ob-entity-picker class="picker small-picker" kind="item" hint="Any item; add a type" [value]="''" (valueChange)="addTarget(i, $event)" />
+                  } @else { <span class="muted small">—</span> }
+                </td>
+                <td class="actions">
+                  <button type="button" class="icon" title="Move up" [disabled]="first" (click)="move(i, -1)">↑</button>
+                  <button type="button" class="icon" title="Move down" [disabled]="last" (click)="move(i, 1)">↓</button>
+                  <button type="button" class="icon" title="Remove the field" (click)="remove(i)">×</button>
+                </td>
+              </tr>
+              <tr class="quals">
+                <td colspan="5">
+                  @if (f.qualifiers.length || open() === f.property) {
+                    <div class="qbox">
+                      <span class="muted small">Qualifiers of each value:</span>
+                      @for (q of f.qualifiers; track q.property; let qi = $index) {
+                        <span class="chip">{{ propertyLabel()(q.property) }} <span class="muted small">{{ q.type }}</span>
+                          <label class="small"><input type="checkbox" [checked]="q.required" (change)="patchQualifier(i, qi, { required: checked($event) })" /> required</label>
+                          <button type="button" class="x" [attr.aria-label]="'Remove qualifier ' + q.property" (click)="removeQualifier(i, qi)">×</button></span>
+                      }
+                      <ob-property-add (added)="addQualifier(i, $event)" />
+                    </div>
+                  } @else {
+                    <button type="button" class="link small" (click)="open.set(f.property)">+ Expected qualifier</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="muted">No fields yet.</p>
+      }
+      <div class="add"><span class="muted small">Add a field:</span><ob-property-add (added)="addField($event)" /></div>
+      <p class="muted small">
+        New keys become new properties when the schema is saved.
+        <button type="button" class="link" (click)="raw.set(true)">Edit as JSON</button>
+      </p>
+    }
+  `,
+  styles: `
+    h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
+    .applies { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+    .key { width: 9rem; font-family: var(--font-mono); }
+    .picker { flex: 1 1 14rem; min-width: 12rem; max-width: 22rem; }
+    .small-picker { display: block; margin-top: 0.25rem; }
+    .chip { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--chip); border-radius: 999px; padding: 0.1rem 0.25rem 0.1rem 0.6rem; font-size: 0.88rem; margin: 0.1rem 0.2rem 0.1rem 0; }
+    .chip code { font-size: 0.8em; color: var(--muted); }
+    .x { height: auto; border: none; background: none; padding: 0 0.3rem; line-height: 1; cursor: pointer; }
+    table.fields { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+    .fields th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--line); }
+    .fields td { padding: 0.4rem; vertical-align: top; }
+    .fields tr.quals td { padding-top: 0; border-bottom: 1px solid var(--line); }
+    .qbox { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; padding-left: 1rem; }
+    .qbox > ob-property-add { flex: 1 1 30rem; min-width: 24rem; }
+    :host ::ng-deep ob-property-add .row { flex-wrap: nowrap; }
+    :host ::ng-deep ob-property-add .picker { flex: 1 1 auto; min-width: 12rem; }
+    :host ::ng-deep ob-property-add select { width: 9.5rem; flex: none; }
+    .chip label { display: inline-flex; align-items: center; gap: 0.25rem; margin: 0; font-weight: normal; }
+    .chip input[type='checkbox'] { margin: 0; }
+    .actions { white-space: nowrap; text-align: right; }
+    .icon { padding: 0 0.45rem; }
+    td strong + code, .chip > .muted { margin-left: 0.35rem; }
+    .add { margin-top: 0.6rem; max-width: 36rem; }
+    .grid { display: grid; grid-template-columns: 7rem 1fr; gap: 0.5rem; }
+    .mono { font-family: var(--font-mono); }
+    .invalid { border-color: var(--danger); }
+    .err { color: var(--danger); }
+    .small { font-size: 0.85rem; }
+    button.link { background: none; border: none; color: var(--link); padding: 0 0.2rem; height: auto; }
+  `,
+})
+export class SchemaEditor implements OnInit {
+  private readonly api = inject(Api);
+
+  /** `applies_to` and `fields` as JSON text (what the page saves). */
+  readonly appliesTo = input<string>('');
+  readonly fields = input<string>('');
+  readonly appliesError = input<string | undefined>(undefined);
+  readonly fieldsError = input<string | undefined>(undefined);
+  /** A property's label, by key or ID. */
+  readonly propertyLabel = input<(p: string) => string>((p) => p);
+  /** The installation's type property key, for new schemas. */
+  readonly defaultTypeKey = input<string>('instance_of');
+  readonly appliesToChange = output<string>();
+  readonly fieldsChange = output<string>();
+
+  protected readonly raw = signal(false);
+  protected readonly parseError = signal('');
+  protected readonly open = signal<string | null>(null);
+  protected readonly list = signal<Field[]>([]);
+  protected readonly typeKey = signal('instance_of');
+  protected readonly types = signal<string[]>([]);
+  private readonly labels = signal<Record<string, string>>({});
+
+  protected readonly allItemIds = computed(() => [
+    ...this.types(),
+    ...this.list().flatMap((f) => Object.values(f.target).flat()),
+  ]);
+
+  ngOnInit(): void {
+    this.typeKey.set(this.defaultTypeKey());
+    if (!this.load()) this.raw.set(true);
+  }
+
+  /** Reads the JSON; `false` when it cannot be shown as a form. */
+  private load(): boolean {
+    try {
+      const applies = this.appliesTo().trim() ? (JSON.parse(this.appliesTo()) as Record<string, string[]>) : {};
+      const fields = this.fields().trim() ? (JSON.parse(this.fields()) as SchemaField[]) : [];
+      const entries = Object.entries(applies);
+      if (entries.length > 1 || !Array.isArray(fields)) {
+        this.parseError.set('This schema uses more than one type property; edit it as JSON.');
+        return false;
+      }
+      if (entries[0]) {
+        this.typeKey.set(entries[0][0]);
+        this.types.set(entries[0][1]);
+      }
+      this.list.set(fields.map(fromJson));
+      this.parseError.set('');
+      void this.fetchLabels();
+      return true;
+    } catch {
+      this.parseError.set('The JSON is not valid; fix it here first.');
+      return false;
+    }
+  }
+
+  protected toVisual(): void {
+    if (this.load()) this.raw.set(false);
+  }
+
+  protected labelOf(id: string): string {
+    return this.labels()[id] ?? id;
+  }
+
+  protected targetIds(f: Field): string[] {
+    return Object.values(f.target).flat();
+  }
+
+  protected setTypeKey(key: string): void {
+    this.typeKey.set(key.trim() || this.defaultTypeKey());
+    this.emitApplies();
+  }
+
+  protected addType(id: string): void {
+    if (!id || this.types().includes(id)) return;
+    this.types.update((t) => [...t, id]);
+    this.emitApplies();
+    void this.fetchLabels();
+  }
+
+  protected removeType(id: string): void {
+    this.types.update((t) => t.filter((x) => x !== id));
+    this.emitApplies();
+  }
+
+  protected addField(e: { property: string; datatype: Datatype }): void {
+    if (this.list().some((f) => f.property === e.property)) return;
+    this.list.update((l) => [...l, { property: e.property, type: e.datatype, required: false, multiple: true, target: {}, qualifiers: [] }]);
+    this.emitFields();
+  }
+
+  protected patch(i: number, change: Partial<Field>): void {
+    this.list.update((l) => l.map((f, j) => (j === i ? { ...f, ...change } : f)));
+    this.emitFields();
+  }
+
+  protected move(i: number, d: number): void {
+    this.list.update((l) => {
+      const c = [...l];
+      [c[i], c[i + d]] = [c[i + d], c[i]];
+      return c;
+    });
+    this.emitFields();
+  }
+
+  protected remove(i: number): void {
+    this.list.update((l) => l.filter((_, j) => j !== i));
+    this.emitFields();
+  }
+
+  protected addTarget(i: number, id: string): void {
+    if (!id) return;
+    const f = this.list()[i];
+    const ids = this.targetIds(f);
+    if (ids.includes(id)) return;
+    // Expected types are given by the schema's type property.
+    this.patch(i, { target: { [this.typeKey()]: [...ids, id] } });
+    void this.fetchLabels();
+  }
+
+  protected removeTarget(i: number, id: string): void {
+    const f = this.list()[i];
+    const target = Object.fromEntries(Object.entries(f.target).map(([k, ids]) => [k, ids.filter((x) => x !== id)]));
+    this.patch(i, { target });
+  }
+
+  protected addQualifier(i: number, e: { property: string; datatype: Datatype }): void {
+    const f = this.list()[i];
+    if (f.qualifiers.some((q) => q.property === e.property)) return;
+    this.patch(i, { qualifiers: [...f.qualifiers, { property: e.property, type: e.datatype, required: false, multiple: true, target: {}, qualifiers: [] }] });
+  }
+
+  protected patchQualifier(i: number, qi: number, change: Partial<Field>): void {
+    const f = this.list()[i];
+    this.patch(i, { qualifiers: f.qualifiers.map((q, j) => (j === qi ? { ...q, ...change } : q)) });
+  }
+
+  protected removeQualifier(i: number, qi: number): void {
+    const f = this.list()[i];
+    this.patch(i, { qualifiers: f.qualifiers.filter((_, j) => j !== qi) });
+  }
+
+  private emitApplies(): void {
+    this.appliesToChange.emit(this.types().length ? JSON.stringify({ [this.typeKey()]: this.types() }, null, 2) : '');
+  }
+
+  private emitFields(): void {
+    this.fieldsChange.emit(this.list().length ? JSON.stringify(this.list().map((f) => toJson(f)), null, 2) : '');
+  }
+
+  private async fetchLabels(): Promise<void> {
+    const ids = [...new Set(this.allItemIds())].filter((id) => /^E\d+$/.test(id) && !(id in this.labels()));
+    if (!ids.length) return;
+    try {
+      const { labels } = await this.api.labels(ids);
+      this.labels.update((l) => ({ ...l, ...Object.fromEntries(Object.entries(labels).map(([k, v]) => [k, v.value])) }));
+    } catch {
+      // IDs are shown instead.
+    }
+  }
+
+  protected str(e: Event): string {
+    return (e.target as HTMLTextAreaElement).value;
+  }
+
+  protected checked(e: Event): boolean {
+    return (e.target as HTMLInputElement).checked;
+  }
+}

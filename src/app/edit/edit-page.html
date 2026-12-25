@@ -77,12 +77,11 @@
         <div class="grid">
           <label for="key">Key</label>
           <div><input id="key" [(ngModel)]="key" [class.invalid]="error('key')" />@if (error('key'); as msg) { <div class="field-error">{{ msg }}</div> }</div>
-          <label for="applies">Applies to</label>
-          <div><textarea id="applies" rows="3" class="mono" [(ngModel)]="appliesTo" [class.invalid]="error('applies')" placeholder='{ "instance_of": ["E3"] }'></textarea>@if (error('applies'); as msg) { <div class="field-error">{{ msg }}</div> }</div>
-          <label for="fields">Fields</label>
-          <div><textarea id="fields" rows="12" class="mono" [(ngModel)]="fields" [class.invalid]="error('fields')" placeholder='[{ "property": "start_time", "type": "time", "required": true }]'></textarea>@if (error('fields'); as msg) { <div class="field-error">{{ msg }}</div> }</div>
         </div>
-        <p class="muted small">Fields are edited as JSON for now; see the schema documentation for the format.</p>
+        <ob-schema-editor [appliesTo]="appliesTo" [fields]="fields" (appliesToChange)="appliesTo = $event; recheck()" (fieldsChange)="fields = $event; recheck()"
+          [appliesError]="error('applies')" [fieldsError]="error('fields')" [propertyLabel]="labelFn" [defaultTypeKey]="typeKey() ?? 'instance_of'" />
+        @if (error('applies'); as msg) { <div class="field-error">{{ msg }}</div> }
+        @if (error('fields'); as msg) { <div class="field-error">{{ msg }}</div> }
       </section>
     }
 
@@ -159,7 +158,11 @@
                   </div>
                 </div>
               }
-              <button type="button" class="link" (click)="addValue(p)">+ Add value</button>
+              @if (expectation(p)?.multiple !== false || !(statements()[p] ?? []).length) {
+                <button type="button" class="link" (click)="addValue(p)">+ Add value</button>
+              } @else {
+                <span class="muted small">One value expected.</span>
+              }
             </div>
           </div>
         } @empty {
