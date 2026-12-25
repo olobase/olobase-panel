@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+
+import { Model, problems, triples } from './model';
+
+const model = new Model({
+  properties: [
+    { id: 'P1', key: 'instance_of', datatype: 'item', label: { lang: 'en', value: 'instance of' } },
+    { id: 'P2', key: 'start_date', datatype: 'time' },
+    { id: 'P3', key: 'location', datatype: 'item' },
+    { id: 'P4', key: 'role', datatype: 'string' },
+  ],
+  schemas: [
+    {
+      id: 'S1',
+      label: { lang: 'en', value: 'Event' },
+      applies_to: { P1: ['E3'] },
+      fields: [
+        { property: 'P2', type: 'time', required: true },
+        { property: 'P3', type: 'item', qualifiers: [{ property: 'P4', type: 'string' }] },
+      ],
+    },
+  ],
+});
+
+describe('triples', () => {
+  it('follows ; and , and skips filters', () => {
+    expect(triples('SELECT * WHERE { ?e obd:P1 obe:E3 ; obp:P3 ?st , ?st2 . FILTER(?x = 1) ?st obv:P3 ?o }')).toEqual([
+      ['?e', 'obd:P1', 'obe:E3'],
+      ['?e', 'obp:P3', '?st'],
+      ['?e', 'obp:P3', '?st2'],
+      ['?st', 'obv:P3', '?o'],
+    ]);
+  });
+});
+
+describe('Model', () => {
+  const q = 'SELECT * WHERE { ?e obd:P1 obe:E3 ; obp:P3 ?st . ?st ob:reference ?ref . ';
+  it('finds the schemas stated for a subject', () => {
+    expect(model.schemasFor(q, '?e').map((s) => s.id)).toEqual(['S1']);
+    expect(model.schemasFor(q, '?st')).toEqual([]);
+  });
+  it('knows statement and reference nodes', () => {
+    expect(model.nodeOf(q, '?st')).toEqual({ property: 'P3', reference: false });
+    expect(model.nodeOf(q, '?ref')).toEqual({ property: 'P3', reference: true });
+    expect(model.nodeOf(q, '?e')).toBeNull();
+  });
+  it('describes properties', () => {
+    expect(model.describe('P1')).toBe('instance of (instance_of) · item');
+  });
+});
+
+describe('problems', () => {
+  it('flags keys, unknown IDs and non-property IDs', () => {
+    const p = problems('SELECT * WHERE { ?e obd:instance_of obe:E3 ; obd:P99 ?x ; obv:E3 ?y ; obd:P1 ?z }', model);
+    expect(p.map((x) => [x.severity, x.fix ?? ''])).toEqual([
+      ['error', 'obd:P1'],
+      ['warning', ''],
+      ['error', ''],
+    ]);
+  });
+});

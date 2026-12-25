@@ -23,6 +23,7 @@ import {
   Violation,
 } from './models';
 import { Settings } from './settings';
+import type { DataModel } from '../query/model';
 
 /** An API error with the server's `{ error: { code, message, … } }` body. */
 export class ApiError extends Error {
@@ -68,6 +69,11 @@ export class Api {
   /** One label per ID (at most 500), in the panel's language. */
   labels(ids: string[]): Promise<{ labels: Record<string, Term> }> {
     return this.get('/labels', { ids: ids.join(','), lang: this.settings.lang() });
+  }
+
+  /** Properties and schemas, for the query editor. */
+  sparqlModel(): Promise<DataModel> {
+    return this.get('/sparql/model', { lang: this.settings.lang() });
   }
 
   sparqlPrefixes(): Promise<{ prefixes: { prefix: string; iri: string }[] }> {

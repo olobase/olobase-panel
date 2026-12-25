@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, afterNextRender, inject, input, output } from '@angular/core';
+import { Component, ElementRef, OnDestroy, afterNextRender, effect, inject, input, output } from '@angular/core';
 import {
   Completion,
   CompletionContext,
@@ -14,12 +14,14 @@ import { HighlightStyle, StreamLanguage, bracketMatching, syntaxHighlighting } f
 import { sparql } from '@codemirror/legacy-modes/mode/sparql';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { EditorState } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
+import { forceLinting, linter } from '@codemirror/lint';
+import { EditorView, hoverTooltip, keymap, lineNumbers, placeholder } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
 import { Api } from '../core/api';
 import { EntityKind, SparqlTerm, Term } from '../core/models';
-import { Context, contextAt } from './context';
+import { Context, contextAt, tokenize } from './context';
+import { Model, PROPERTY_PREFIXES, pname, problems } from './model';
 
 export interface Prefix {
   prefix: string;
@@ -38,7 +40,6 @@ const KEYWORDS = [
 
 /** What follows each installation prefix: an entity, or a property. */
 const ENTITY_PREFIXES = new Set(['obe']);
-const PROPERTY_PREFIXES = new Set(['obd', 'obp', 'obv', 'obq', 'obr', 'obno']);
 
 const PREFIX_INFO: Record<string, string> = {
   obe: 'entities (obe:E5)',
@@ -82,6 +83,8 @@ const theme = EditorView.theme({
   '.cm-tooltip': { background: 'var(--surface)', border: '1px solid var(--line-strong)', color: 'var(--ink)' },
   '.cm-tooltip-autocomplete > ul > li[aria-selected]': { background: 'var(--accent-soft)', color: 'var(--ink)' },
   '.cm-completionDetail': { color: 'var(--muted)', fontStyle: 'normal', marginLeft: '0.6em' },
+  '.ob-hover': { padding: '0.3rem 0.5rem', whiteSpace: 'pre-line', fontSize: '0.85rem' },
+  '.cm-diagnostic': { fontSize: '0.85rem' },
   '.cm-completionInfo': { background: 'var(--surface)', border: '1px solid var(--line-strong)' },
 });
 
@@ -102,10 +105,15 @@ export class SparqlEditor implements OnDestroy {
   /** Context queries already asked: query → rows. */
   private readonly asked = new Map<string, Promise<SparqlTerm[]>>();
   private readonly labels = new Map<string, Term | null>();
+  /** The data model; suggestions, hover text and warnings use it. */
+  readonly model = input<Model | null>(null);
   readonly changed = output<string>();
   readonly run = output<void>();
 
   constructor() {
+    effect(() => {
+      if (this.model() && this.view) forceLinting(this.view);
+    });
     afterNextRender(() => {
       this.view = new EditorView({
         parent: this.host.nativeElement,
@@ -142,6 +150,8 @@ export class SparqlEditor implements OnDestroy {
                 queueMicrotask(() => startCompletion(u.view));
               }
             }),
+            hoverTooltip((view, pos) => this.hover(view, pos), { hoverTime: 350 }),
+            linter((view) => this.lint(view), { delay: 400 }),
             theme,
           ],
         }),
@@ -160,13 +170,130 @@ export class SparqlEditor implements OnDestroy {
   }
 
   private async complete(ctx: CompletionContext): Promise<CompletionResult | null> {
-    const context = contextAt(ctx.state.doc.toString(), ctx.pos);
+    const doc = ctx.state.doc.toString();
+    const context = contextAt(doc, ctx.pos);
     if (context) {
-      const options = await this.fromData(context);
+      const [fromModel, fromData] = await Promise.all([this.fromModel(context, doc), this.fromData(context)]);
       if (ctx.aborted) return null;
+      const seen = new Set(fromModel.map((o) => o.label));
+      const options = [...fromModel, ...fromData.filter((o) => !seen.has(o.label))];
       if (options.length) return { from: context.from, options, filter: false };
     }
     return this.fromVocabulary(ctx);
+  }
+
+  /**
+   * What the data model says belongs here: a schema's fields for a subject
+   * of its type, the parts of a statement node, entities of the expected
+   * type for an item-valued property.
+   */
+  private async fromModel(c: Context, doc: string): Promise<Completion[]> {
+    const model = this.model();
+    if (!model) return [];
+    const out: Completion[] = [];
+    const add = (o: Completion) => out.push({ boost: 200 - out.length, ...o });
+    if (c.slot.kind === 'predicate') {
+      const node = model.nodeOf(doc, c.slot.subject);
+      if (node && !node.reference) {
+        const p = node.property;
+        const section = `Statement of ${model.property(p)?.label?.value ?? p}`;
+        add({ label: `obv:${p}`, detail: 'main value', type: 'property', section });
+        add({ label: 'ob:rank', detail: 'preferred / normal / deprecated', type: 'property', section });
+        for (const q of model.fieldsOf(p).flatMap((f) => f.qualifiers ?? [])) {
+          add({ label: `obq:${q.property}`, detail: `qualifier · ${model.describe(q.property)}`, type: 'property', section });
+        }
+        add({ label: 'ob:reference', detail: 'reference node (obr:… inside)', type: 'property', section });
+      }
+      for (const schema of model.schemasFor(doc, c.slot.subject)) {
+        const section = `Schema: ${schema.label?.value ?? schema.id}`;
+        for (const f of schema.fields) {
+          add({
+            label: `obd:${f.property}`,
+            displayLabel: model.property(f.property)?.label?.value ?? f.property,
+            detail: `obd:${f.property} · ${f.type}${f.required ? ' · required' : ''}`,
+            type: 'property',
+            section,
+          });
+        }
+      }
+    } else {
+      const n = pname(c.slot.predicate);
+      if (c.slot.predicate === 'ob:rank') {
+        for (const r of ['PreferredRank', 'NormalRank', 'DeprecatedRank']) add({ label: `ob:${r}`, type: 'constant', section: 'Ranks' });
+      } else if (n && PROPERTY_PREFIXES.includes(n.prefix)) {
+        const prop = model.property(n.local);
+        if (prop) {
+          const name = (prop.key ?? prop.id).replace(/\W+/g, '_');
+          if (n.prefix === 'obp') {
+            add({ label: `?${name}_statement`, detail: 'statement node', type: 'variable', section: 'Variables' });
+          } else if (prop.datatype === 'item' && c.word && !/^[?$]/.test(c.word)) {
+            const targets = model.fieldsOf(prop.id).flatMap((f) => Object.values(f.target ?? {}).flat());
+            const text = c.word.replace(/^obe:/, '');
+            let found = targets.length ? await this.search(text, 'item', targets) : [];
+            const section = found.length ? 'Expected types' : 'Items';
+            if (!found.length) found = await this.search(text, 'item');
+            for (const o of found) add({ ...o, label: `obe:${o.label}`, apply: `obe:${o.label}`, section });
+          } else {
+            add({ label: `?${name}`, detail: prop.datatype, type: 'variable', section: 'Variables' });
+          }
+        }
+      }
+    }
+    const word = c.word.toLocaleLowerCase();
+    return out.filter(
+      (o) => !c.word || o.section === 'Items' || o.section === 'Expected types' ||
+        `${o.label} ${o.displayLabel ?? ''}`.toLocaleLowerCase().includes(word.replace(/^[\w-]*:/, '')),
+    );
+  }
+
+  private async hover(view: EditorView, pos: number) {
+    const model = this.model();
+    const tok = tokenize(view.state.doc.toString()).find((t) => t.from <= pos && pos < t.to);
+    const n = tok && pname(tok.text);
+    if (!tok || !n) return null;
+    let text = '';
+    if (PROPERTY_PREFIXES.includes(n.prefix) && model?.property(n.local)) {
+      text = model.describe(n.local);
+      const schemas = model.data.schemas.filter((s) => s.fields.some((f) => f.property === n.local));
+      if (schemas.length) text += `\nIn schemas: ${schemas.map((s) => s.label?.value ?? s.id).join(', ')}`;
+    } else if (n.prefix === 'obe' && /^[EPS]\d+$/.test(n.local)) {
+      if (!this.labels.has(n.local)) {
+        try {
+          const { labels } = await this.api.labels([n.local]);
+          this.labels.set(n.local, labels[n.local] ?? null);
+        } catch {
+          return null;
+        }
+      }
+      text = this.labels.get(n.local)?.value ?? `${n.local} (no label, or it does not exist)`;
+    } else if (PREFIX_INFO[n.prefix]) {
+      text = `${n.prefix}: ${PREFIX_INFO[n.prefix]}`;
+    }
+    if (!text) return null;
+    return {
+      pos: tok.from,
+      end: tok.to,
+      create: () => {
+        const dom = document.createElement('div');
+        dom.className = 'ob-hover';
+        dom.textContent = text;
+        return { dom };
+      },
+    };
+  }
+
+  private lint(view: EditorView) {
+    const model = this.model();
+    if (!model) return [];
+    return problems(view.state.doc.toString(), model).map((p) => ({
+      from: p.from,
+      to: p.to,
+      severity: p.severity,
+      message: p.message,
+      actions: p.fix
+        ? [{ name: `Use ${p.fix}`, apply: (v: EditorView, from: number, to: number) => v.dispatch({ changes: { from, to, insert: p.fix! } }) }]
+        : [],
+    }));
   }
 
   /** What the data has at this place in the pattern, most frequent first. */
@@ -250,8 +377,8 @@ export class SparqlEditor implements OnDestroy {
       const prefix = pname.text.slice(0, colon);
       const local = pname.text.slice(colon + 1);
       const from = pname.from + colon + 1;
-      if (ENTITY_PREFIXES.has(prefix) || PROPERTY_PREFIXES.has(prefix)) {
-        const kind: EntityKind | undefined = PROPERTY_PREFIXES.has(prefix) ? 'property' : undefined;
+      if (ENTITY_PREFIXES.has(prefix) || PROPERTY_PREFIXES.includes(prefix)) {
+        const kind: EntityKind | undefined = PROPERTY_PREFIXES.includes(prefix) ? 'property' : undefined;
         if (!local) {
           return ctx.explicit ? { from, options: [], filter: false } : null;
         }
@@ -286,9 +413,9 @@ export class SparqlEditor implements OnDestroy {
   }
 
   /** Entities (or properties) by label, alias, key or ID. */
-  private async search(text: string, kind?: EntityKind): Promise<Completion[]> {
+  private async search(text: string, kind?: EntityKind, types: string[] = []): Promise<Completion[]> {
     try {
-      const page = await this.api.search(text, { kind, limit: 15 });
+      const page = await this.api.search(text, { kind, limit: 15, type: types.length ? types.join(',') : undefined });
       return page.results.map((r) => ({
         label: r.id,
         displayLabel: r.label ? `${r.label.value}` : r.id,

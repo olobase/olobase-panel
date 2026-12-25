@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { SparqlResults, SparqlTerm, Term } from '../core/models';
+import { Model } from './model';
 import { SparqlEditor } from './sparql-editor';
 
 const EXAMPLES: { title: string; query: string }[] = [
@@ -42,10 +43,10 @@ interface Cell {
     <p class="muted intro">
       SPARQL 1.1, read-only. The prefixes below need no <code>PREFIX</code> line. After a subject or a predicate, suggestions come from the data, given
       what the query already says; type <code>obd:</code> or <code>obe:</code> followed by a name to look up
-      properties and entities; Ctrl+Space shows suggestions,
+      properties and entities; hover a name to see what it is; Ctrl+Space shows suggestions,
       Ctrl+Enter runs the query.
     </p>
-    <ob-sparql-editor [value]="text()" [prefixes]="prefixes.value()?.prefixes ?? []" (changed)="text.set($event)" (run)="runQuery()" />
+    <ob-sparql-editor [value]="text()" [prefixes]="prefixes.value()?.prefixes ?? []" [model]="model()" (changed)="text.set($event)" (run)="runQuery()" />
     <div class="bar">
       <button type="button" class="primary" (click)="runQuery()" [disabled]="busy() || !text().trim()">
         {{ busy() ? 'Running…' : 'Run' }}
@@ -140,6 +141,11 @@ export class QueryPage {
   readonly examples = EXAMPLES;
 
   readonly prefixes = resource({ loader: () => this.api.sparqlPrefixes() });
+  private readonly modelData = resource({ loader: () => this.api.sparqlModel() });
+  readonly model = computed(() => {
+    const d = this.modelData.value();
+    return d ? new Model(d) : null;
+  });
   /** Namespace → prefix, longest namespace first. */
   private readonly namespaces = computed(() =>
     [...(this.prefixes.value()?.prefixes ?? [])].sort((a, b) => b.iri.length - a.iri.length),
