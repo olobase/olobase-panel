@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, resource, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -36,6 +36,12 @@ import { Settings, Theme } from '../core/settings';
       <div class="notice" [class.info]="s.ok" [class.error]="!s.ok">{{ s.text }}</div>
     }
 
+    @if (me.value()?.admin) {
+      <h2>Sign-in providers</h2>
+      <p>Let people sign in with an account at an OpenID Connect provider (Keycloak, Microsoft Entra ID, Google, …).
+        <a routerLink="/settings/sign-in-providers">Manage sign-in providers</a></p>
+    }
+
     <h2>Appearance</h2>
     <div class="themes" role="radiogroup" aria-label="Theme">
       @for (t of themes; track t.value) {
@@ -68,13 +74,20 @@ export class SettingsPage {
   private readonly api = inject(Api);
 
   protected server = this.settings.server();
-  protected token = this.settings.token();
+  // A provider's token stays in memory and out of this field.
+  protected token = this.settings.viaProvider() ? '' : this.settings.token();
+  /** Whether the built-in admin is signed in (they manage sign-in providers). */
+  protected readonly me = resource({
+    params: () => this.settings.token() || undefined,
+    loader: ({ params }) => this.api.whoami(params),
+  });
   protected lang = this.settings.lang();
   protected readonly status = signal<{ ok: boolean; text: string } | null>(null);
 
   protected async save(): Promise<void> {
-    const tokenChanged = this.token.trim() !== this.settings.token();
-    this.settings.save({ server: this.server, token: this.token, lang: this.lang });
+    const keepProvider = this.settings.viaProvider() && !this.token.trim();
+    const tokenChanged = !keepProvider && this.token.trim() !== this.settings.token();
+    this.settings.save({ server: this.server, lang: this.lang, ...(keepProvider ? {} : { token: this.token }) });
     this.status.set(null);
     try {
       if (tokenChanged && this.token.trim()) {

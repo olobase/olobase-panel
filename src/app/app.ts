@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
+import { Oidc } from './core/oidc';
 import { Settings, effectiveTheme } from './core/settings';
 import { SearchBox } from './shell/search-box';
 
@@ -52,5 +53,7 @@ export class App {
   constructor() {
     const timer = setInterval(() => this.now.set(Date.now()), 1000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    // Provider tokens live in memory: after a reload, sign in again quietly.
+    if (!location.pathname.endsWith('/auth/callback')) void inject(Oidc).resume();
   }
 }

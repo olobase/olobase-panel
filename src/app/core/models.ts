@@ -175,3 +175,37 @@ export interface EntityDiff {
   changes: DiffChange[];
   referenced_labels: Record<string, Term>;
 }
+
+/** A sign-in provider as `GET /auth/config` lists it (public settings only). */
+export interface AuthProvider {
+  id: string;
+  name: string;
+  issuer: string;
+  client_id: string;
+  scopes: string;
+}
+
+/** `GET /auth/config`: how people can sign in to this server. */
+export interface AuthConfig {
+  password_login: boolean;
+  oidc: AuthProvider[];
+}
+
+/** A sign-in provider as the admin manages it (`/admin/oidc-providers`). */
+export interface OidcProvider {
+  id: string;
+  name: string;
+  issuer: string;
+  audience: string;
+  client_id: string;
+  scopes: string;
+  id_claim: string;
+  name_claim: string;
+  enabled: boolean;
+  created_at?: string;
+  updated_at?: string;
+  /** Cached signing keys; null when disabled or not fetched yet. */
+  keys?: { keys: number; error?: string } | null;
+}
+
+export type OidcProviderInput = Omit<OidcProvider, 'id' | 'created_at' | 'updated_at' | 'keys'>;

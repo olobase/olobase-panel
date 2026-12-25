@@ -4,12 +4,15 @@ import { firstValueFrom } from 'rxjs';
 
 import {
   ApiErrorBody,
+  AuthConfig,
   ChangesPage,
   Entity,
   EntityDiff,
   EntityKind,
   Health,
   ListPage,
+  OidcProvider,
+  OidcProviderInput,
   Revision,
   SearchPage,
   Violation,
@@ -83,8 +86,35 @@ export class Api {
   }
 
   /** Who the current token belongs to; 401 if it is not valid. */
-  whoami(token?: string): Promise<{ id: string; name: string }> {
+  whoami(token?: string): Promise<{ id: string; name: string; admin: boolean }> {
     return this.request('GET', '/auth/whoami', undefined, {}, token);
+  }
+
+  /** How people can sign in: the admin password, sign-in providers. */
+  authConfig(): Promise<AuthConfig> {
+    return this.get('/auth/config');
+  }
+
+  /** Sign-in providers with the state of their keys (built-in admin only). */
+  oidcProviders(): Promise<{ providers: OidcProvider[] }> {
+    return this.request('GET', '/admin/oidc-providers', undefined, {}, this.settings.token());
+  }
+
+  createOidcProvider(input: OidcProviderInput): Promise<OidcProvider> {
+    return this.send('POST', '/admin/oidc-providers', input);
+  }
+
+  updateOidcProvider(id: string, input: OidcProviderInput): Promise<OidcProvider> {
+    return this.send('PUT', `/admin/oidc-providers/${encodeURIComponent(id)}`, input);
+  }
+
+  deleteOidcProvider(id: string): Promise<void> {
+    return this.send('DELETE', `/admin/oidc-providers/${encodeURIComponent(id)}`);
+  }
+
+  /** Whether the server can fetch this issuer's discovery document and keys. */
+  testOidcProvider(issuer: string): Promise<{ ok: boolean; keys?: number; error?: string }> {
+    return this.send('POST', '/admin/oidc-providers/test', { issuer });
   }
 
   create(doc: object): Promise<Entity> {
@@ -169,7 +199,8 @@ export class Api {
       const err = toApiError(e);
       // A session that the server no longer accepts (expired, or the server's
       // secret changed): sign out, so the panel shows it is read-only again.
-      if (err.status === 401 && !withToken && this.settings.token().startsWith('olobase-session.')) {
+      const signedIn = this.settings.token().startsWith('olobase-session.') || this.settings.viaProvider();
+      if (err.status === 401 && signedIn && (!withToken || withToken === this.settings.token())) {
         this.settings.signOut();
       }
       throw err;

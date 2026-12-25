@@ -15,6 +15,18 @@ interface Stored {
   expires: string;
   /** `light` by default; `auto` follows the operating system. */
   theme: Theme;
+  /**
+   * The sign-in provider (OIDC) of the last sign-in. Not a secret: its tokens
+   * stay in memory only; this lets a reload sign in again without a prompt.
+   */
+  provider: string;
+}
+
+/** A sign-in through an OIDC provider; never written to storage. */
+export interface MemorySession {
+  token: string;
+  who: string;
+  expires: string;
 }
 
 export type Theme = 'auto' | 'light' | 'dark';
@@ -23,15 +35,19 @@ export type Theme = 'auto' | 'light' | 'dark';
 @Injectable({ providedIn: 'root' })
 export class Settings {
   private readonly stored = signal<Stored>(load());
+  private readonly memory = signal<MemorySession | null>(null);
   private expiryTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly server = computed(() => this.stored().server);
-  readonly token = computed(() => this.stored().token);
+  readonly token = computed(() => this.memory()?.token ?? this.stored().token);
   /** Preferred language of labels and descriptions. */
   readonly lang = computed(() => this.stored().lang);
-  readonly who = computed(() => this.stored().who);
-  readonly expires = computed(() => this.stored().expires);
-  readonly canWrite = computed(() => this.stored().token !== '');
+  readonly who = computed(() => this.memory()?.who ?? this.stored().who);
+  readonly expires = computed(() => this.memory()?.expires ?? this.stored().expires);
+  readonly canWrite = computed(() => this.token() !== '');
+  /** Signed in through an OIDC provider (memory-only tokens). */
+  readonly viaProvider = computed(() => this.memory() !== null);
+  readonly provider = computed(() => this.stored().provider);
   readonly theme = computed(() => this.stored().theme);
 
   constructor() {
@@ -49,6 +65,7 @@ export class Settings {
     value.server = value.server.trim().replace(/\/+$/, '');
     value.token = value.token.trim();
     value.lang = value.lang.trim() || 'en';
+    if (next.token) this.memory.set(null); // a token typed in replaces a provider sign-in
     if (!value.token) {
       value.who = '';
       value.expires = '';
@@ -58,15 +75,27 @@ export class Settings {
     this.watchExpiry();
   }
 
+  /** Keeps an OIDC sign-in in memory; remembers only which provider it was. */
+  setMemorySession(session: MemorySession, provider: string): void {
+    this.memory.set(session);
+    this.save({ token: '', who: '', expires: '', provider });
+  }
+
+  /** Forgets the provider, so a reload does not try to sign in again. */
+  forgetProvider(): void {
+    this.save({ provider: '' });
+  }
+
   signOut(): void {
-    this.save({ token: '', who: '', expires: '' });
+    this.memory.set(null);
+    this.save({ token: '', who: '', expires: '', provider: '' });
   }
 
   /** Signs out when a session token expires, also while the page stays open. */
   private watchExpiry(): void {
     clearTimeout(this.expiryTimer);
-    const expires = this.stored().expires;
-    if (!expires || !this.stored().token) return;
+    const expires = this.expires();
+    if (!expires || !this.token()) return;
     const left = Date.parse(expires) - Date.now();
     if (left <= 0) {
       queueMicrotask(() => this.signOut());
@@ -90,7 +119,7 @@ export function effectiveTheme(theme: Theme): 'light' | 'dark' {
 }
 
 function load(): Stored {
-  const fallback: Stored = { server: siteConfig().server, token: '', lang: 'en', who: '', expires: '', theme: 'light' };
+  const fallback: Stored = { server: siteConfig().server, token: '', lang: 'en', who: '', expires: '', theme: 'light', provider: '' };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;

@@ -1,10 +1,12 @@
 import { Routes } from '@angular/router';
 
+import { AuthCallbackPage } from './pages/auth-callback-page';
 import { EditPage } from './edit/edit-page';
 import { EntityPage } from './pages/entity-page';
 import { HistoryPage } from './pages/history-page';
 import { ListPage } from './pages/list-page';
 import { LoginPage } from './pages/login-page';
+import { OidcProvidersPage } from './pages/oidc-providers-page';
 import { RecentChangesPage } from './pages/recent-changes-page';
 import { RevisionPage } from './pages/revision-page';
 import { SearchPage } from './pages/search-page';
@@ -17,6 +19,8 @@ export const routes: Routes = [
   { path: 'schemas', component: ListPage, data: { kind: 'schema' }, title: 'Schemas · Olobase' },
   { path: 'search', component: SearchPage, title: 'Search · Olobase' },
   { path: 'login', component: LoginPage, title: 'Sign in · Olobase' },
+  { path: 'auth/callback', component: AuthCallbackPage, title: 'Signing in · Olobase' },
+  { path: 'settings/sign-in-providers', component: OidcProvidersPage, title: 'Sign-in providers · Olobase' },
   { path: 'settings', component: SettingsPage, title: 'Settings · Olobase' },
   { path: 'entity/:id', component: EntityPage, title: 'Olobase' },
   { path: 'new/:kind', component: EditPage, title: 'Create · Olobase' },
