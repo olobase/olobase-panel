@@ -122,6 +122,7 @@ interface Form {
             <button class="primary" type="submit" [disabled]="busy()">Save</button>
             <button type="button" [disabled]="busy() || !f.model.trim()" (click)="test()" title="Sends the model one short question">
               {{ busy() === 'test' ? 'Testing…' : 'Test' }}</button>
+            @if (busy() === 'test') { <button type="button" (click)="stop?.abort()">Stop</button> }
             <button type="button" (click)="cancel()">Cancel</button>
           </p>
         </form>
@@ -216,7 +217,10 @@ export class AiModelsPage {
     });
   }
 
-  /** Runs a request with the console open; its log replaces the waiting line. */
+  /** Ends the running test. */
+  protected stop?: AbortController;
+
+  /** Runs a request with the console open; its log comes with the answer, or line by line before it. */
   private async watched<T extends { log?: AiLogLine[] }>(what: string, request: Promise<T>): Promise<T> {
     const started = Date.now();
     const passed = () => ((Date.now() - started) / 1000).toFixed(1);
@@ -286,6 +290,7 @@ export class AiModelsPage {
   }
 
   protected cancel(): void {
+    this.stop?.abort();
     this.log.set([]);
     this.form.set(null);
     this.editing.set(null);
@@ -339,7 +344,10 @@ export class AiModelsPage {
     this.busy.set('test');
     this.message.set(null);
     try {
-      const r = await this.watched('testing the model', this.api.testAiModel({ ...this.input(f), name: f.name.trim() || 'test', id: this.editing()?.id }));
+      const input = { ...this.input(f), name: f.name.trim() || 'test', id: this.editing()?.id };
+      this.stop = new AbortController();
+      const answer = this.api.testAiModel(input, (line) => this.log.update((all) => [...all, line]), this.stop.signal);
+      const r = await this.watched<Awaited<typeof answer> & { log?: AiLogLine[] }>('testing the model', answer);
       this.message.set(
         r.ok
           ? { ok: true, text: `The model answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s.${this.editing() ? '' : ' Now save it.'}`, details: [] }

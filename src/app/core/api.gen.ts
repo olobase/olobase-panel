@@ -688,7 +688,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Try a language model without saving */
+    /**
+     * Try a language model without saving
+     * @description With `Accept: application/x-ndjson` the answer is a stream: each line of the log as soon as it is written, then the result (without `log`) as the last line. A slow model can take minutes.
+     */
     post: operations['testAiModel'];
     delete?: never;
     options?: never;
@@ -3773,6 +3776,14 @@ export interface operations {
             /** @description What happened, step by step; never the API key. */
             log: components['schemas']['AiLogLine'][];
           };
+          'application/x-ndjson':
+            | components['schemas']['AiLogLine']
+            | {
+                ok: boolean;
+                /** @description How long the answer took. */
+                ms?: number;
+                error?: string;
+              };
         };
       };
       /** @description Error. `code`: `bad_request` */

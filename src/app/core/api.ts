@@ -1,6 +1,6 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpEventType, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
+import { firstValueFrom, fromEvent, lastValueFrom, takeUntil, tap } from 'rxjs';
 
 import {
   AiChoice,
@@ -141,9 +141,46 @@ export class Api {
     return this.send('DELETE', `/admin/ai-models/${encodeURIComponent(id)}`);
   }
 
-  /** Sends a model one short question; saves nothing. */
-  testAiModel(input: AiModelTest): Promise<{ ok: boolean; ms?: number; error?: string; log?: AiLogLine[] }> {
-    return this.send('POST', '/admin/ai-models/test', input);
+  /**
+   * Sends a model one short question; saves nothing. `onLine` gets each line
+   * of the log when the server writes it; aborting stops the question too.
+   */
+  async testAiModel(input: AiModelTest, onLine: (line: AiLogLine) => void, signal: AbortSignal): Promise<{ ok: boolean; ms?: number; error?: string }> {
+    type Line = AiLogLine | { ok: boolean };
+    let result: { ok: boolean } | undefined;
+    let read = 0;
+    const take = (text: string) => {
+      // The last line may have arrived only in part.
+      const end = text.lastIndexOf('\n') + 1;
+      for (const line of text.slice(read, end).split('\n').filter(Boolean)) {
+        const v = JSON.parse(line) as Line;
+        if ('ok' in v) result = v;
+        else onLine(v);
+      }
+      read = Math.max(read, end);
+    };
+    try {
+      const events = this.http.post(this.settings.server() + '/admin/ai-models/test', input, {
+        headers: { Authorization: `Bearer ${this.settings.token()}`, Accept: 'application/x-ndjson' },
+        responseType: 'text',
+        observe: 'events',
+        reportProgress: true,
+      });
+      await lastValueFrom(
+        events.pipe(
+          tap((e) => {
+            if (e.type === HttpEventType.DownloadProgress && 'partialText' in e) take((e.partialText as string) ?? '');
+            if (e.type === HttpEventType.Response) take(e.body ?? '');
+          }),
+          takeUntil(fromEvent(signal, 'abort')),
+        ),
+        { defaultValue: null },
+      );
+    } catch (e) {
+      throw this.failed(e);
+    }
+    if (!result) throw new ApiError(0, { code: 'interrupted', message: signal.aborted ? 'Stopped.' : 'The connection to the server ended before the result.' });
+    return result;
   }
 
   /** The names of the models a provider offers; `name` and `model` are not needed. */
@@ -316,23 +353,36 @@ export class Api {
       });
       return await firstValueFrom(signal ? answer.pipe(takeUntil(fromEvent(signal, 'abort'))) : answer);
     } catch (e) {
-      const err = toApiError(e);
-      // A session that the server no longer accepts (expired, or the server's
-      // secret changed): sign out, so the panel shows it is read-only again.
-      const signedIn = this.settings.token().startsWith('olobase-session.') || this.settings.viaProvider();
-      // A suspended (or no longer approved) member: the same.
-      const refused = err.status === 401 || err.code === 'member_suspended' || err.code === 'membership_pending';
-      if (refused && signedIn && (!withToken || withToken === this.settings.token())) {
-        this.settings.signOut();
-      }
-      throw err;
+      throw this.failed(e, withToken);
     }
+  }
+
+  private failed(e: unknown, withToken?: string): ApiError {
+    const err = toApiError(e);
+    // A session that the server no longer accepts (expired, or the server's
+    // secret changed): sign out, so the panel shows it is read-only again.
+    const signedIn = this.settings.token().startsWith('olobase-session.') || this.settings.viaProvider();
+    // A suspended (or no longer approved) member: the same.
+    const refused = err.status === 401 || err.code === 'member_suspended' || err.code === 'membership_pending';
+    if (refused && signedIn && (!withToken || withToken === this.settings.token())) {
+      this.settings.signOut();
+    }
+    return err;
+  }
+}
+
+/** The error body of a request whose answer is read as text. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
   }
 }
 
 function toApiError(e: unknown): ApiError {
   if (e instanceof HttpErrorResponse) {
-    const body = e.error as Partial<ApiErrorBody> | null;
+    const body = (typeof e.error === 'string' ? parsed(e.error) : e.error) as Partial<ApiErrorBody> | null;
     if (body && typeof body === 'object' && body.error) {
       return new ApiError(e.status, body.error);
     }
