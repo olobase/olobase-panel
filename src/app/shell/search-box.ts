@@ -41,6 +41,8 @@ import { SearchResult } from '../core/models';
               <span class="id">{{ r.id }}</span>
               @if (r.match.type === 'alias' || r.match.type === 'key') {
                 <span class="matched">{{ r.match.text }}</span>
+              } @else if (r.match.type === 'value') {
+                <span class="matched">{{ r.match.property_label?.value ?? r.match.property }}: {{ r.match.text }}</span>
               }
               @if (r.description) {
                 <span class="desc">{{ r.description.value }}</span>

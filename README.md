@@ -25,6 +25,19 @@ Open **Settings** in the panel to set the server URL (default
 language. Settings are kept in the browser's local storage. Without a token the
 panel is read-only.
 
+## API types
+
+`src/app/core/api.gen.ts` holds the TypeScript types of the REST API. It is
+generated from the server's OpenAPI document; do not edit it. When the API
+changes, write it again and fix what no longer compiles:
+
+```sh
+npm run api-types                                         # from ../olobase
+npm run api-types -- http://localhost:8080/openapi.json   # from a running server
+```
+
+`src/app/core/models.ts` gives the types the names the panel uses.
+
 ## Docker
 
 The image builds the panel and serves it with nginx on port 8080. The API

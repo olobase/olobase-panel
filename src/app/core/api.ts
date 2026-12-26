@@ -8,22 +8,25 @@ import {
   Member,
   AuthConfig,
   ChangesPage,
+  DataModel,
   Entity,
   EntityDiff,
   EntityKind,
+  EntityRevision,
   Health,
+  History,
+  Identity,
   ListPage,
   OidcProvider,
   OidcProviderInput,
   OidcProviderList,
-  Revision,
   SearchPage,
+  Session,
   SparqlResults,
   Term,
   Violation,
 } from './models';
 import { Settings } from './settings';
-import type { DataModel } from '../query/model';
 
 /** An API error with the server's `{ error: { code, message, … } }` body. */
 export class ApiError extends Error {
@@ -105,11 +108,11 @@ export class Api {
     return this.get('/recent-changes', { lang: this.settings.lang(), ...params });
   }
 
-  history(id: string): Promise<{ id: string; revisions: Revision[] }> {
+  history(id: string): Promise<History> {
     return this.get(`/entities/${encodeURIComponent(id)}/history`);
   }
 
-  revision(id: string, rev: number): Promise<Entity & { revision: Revision }> {
+  revision(id: string, rev: number): Promise<EntityRevision> {
     return this.get(`/entities/${encodeURIComponent(id)}/revisions/${rev}`);
   }
 
@@ -122,12 +125,12 @@ export class Api {
   }
 
   /** The admin's user name and password → a session token (`POST /auth/login`). */
-  login(username: string, password: string): Promise<{ token: string; expires_at: string; username: string }> {
+  login(username: string, password: string): Promise<Session> {
     return this.send('POST', '/auth/login', { username, password });
   }
 
   /** Who the current token belongs to; 401 if it is not valid. */
-  whoami(token?: string): Promise<{ id: string; name: string; admin: boolean }> {
+  whoami(token?: string): Promise<Identity> {
     return this.request('GET', '/auth/whoami', undefined, {}, token);
   }
 

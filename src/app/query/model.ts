@@ -2,37 +2,8 @@
  * What the query editor knows about the data model (`GET /sparql/model`), and
  * the pure rules that turn it into suggestions, hover text and warnings.
  */
-import { Datatype, Term } from '../core/models';
+import { DataModel, ModelProperty, ModelSchema, SchemaField } from '../core/models';
 import { tokenize } from './context';
-
-export interface ModelProperty {
-  id: string;
-  key?: string;
-  datatype: Datatype;
-  label?: Term;
-}
-
-export interface ModelField {
-  property: string;
-  type: Datatype;
-  required?: boolean;
-  multiple?: boolean;
-  target?: Record<string, string[]>;
-  qualifiers?: ModelField[];
-}
-
-export interface ModelSchema {
-  id: string;
-  key?: string;
-  label?: Term;
-  applies_to?: Record<string, string[]>;
-  fields: ModelField[];
-}
-
-export interface DataModel {
-  properties: ModelProperty[];
-  schemas: ModelSchema[];
-}
 
 export type Triple = [string, string, string];
 
@@ -156,7 +127,7 @@ export class Model {
   }
 
   /** The schema fields for `property`, across all schemas. */
-  fieldsOf(property: string): ModelField[] {
+  fieldsOf(property: string): SchemaField[] {
     return this.data.schemas.flatMap((s) => s.fields.filter((f) => f.property === property));
   }
 }

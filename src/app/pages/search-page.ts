@@ -17,7 +17,7 @@ import { Pager, pageSize } from '../shell/pager';
         <li>
           <a [routerLink]="['/entity', r.id]">{{ r.label?.value ?? r.id }}</a>
           <span class="id">({{ r.id }} · {{ r.kind }})</span>
-          @if (r.match.type !== 'label') { <span class="muted"> — {{ r.match.type }}: {{ r.match.text }}</span> }
+          @if (r.match.type === 'value') { <span class="muted"> — {{ r.match.property_label?.value ?? r.match.property }}: {{ r.match.text }}</span> } @else if (r.match.type !== 'label') { <span class="muted"> — {{ r.match.type }}: {{ r.match.text }}</span> }
           @if (r.description) { <div class="muted">{{ r.description.value }}</div> }
         </li>
       } @empty {

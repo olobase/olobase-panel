@@ -3,14 +3,16 @@
  * lengths per calendar), plus a readable description for people.
  */
 
+import type { TimePrecision } from '../core/models';
+
 export type Calendar = 'gregorian' | 'julian';
 
 export const PRECISIONS = [
   'billion_years', 'hundred_million_years', 'ten_million_years', 'million_years',
   'hundred_thousand_years', 'ten_thousand_years', 'millennium', 'century', 'decade',
   'year', 'month', 'day', 'hour', 'minute', 'second',
-] as const;
-export type Precision = (typeof PRECISIONS)[number];
+] as const satisfies readonly TimePrecision[];
+export type Precision = TimePrecision;
 
 export interface TimeParts {
   /** Astronomical: 0 is 1 BCE, -500 is 501 BCE. */

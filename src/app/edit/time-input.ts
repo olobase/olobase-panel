@@ -15,12 +15,13 @@ import {
   parseTime,
   rank,
   toEra,
+  type Precision,
 } from './time-parts';
 
 type Time = Extract<Value, { type: 'time' }>;
 
 /** The precision a typed date suggests: `1843` → year, `1843-07` → month, … */
-function precisionOf(value: string): string | undefined {
+function precisionOf(value: string): Precision | undefined {
   const v = value.replace(/^[+-]/, '');
   if (/^\d{4,}$/.test(v)) return 'year';
   if (/^\d{4,}-\d{2}$/.test(v)) return 'month';
@@ -39,7 +40,7 @@ function precisionOf(value: string): string | undefined {
   selector: 'ob-time-input',
   template: `
     <div class="row">
-      <select class="precision" aria-label="Precision" (change)="setPrecision(str($event))">
+      <select class="precision" aria-label="Precision" (change)="setPrecision($any(str($event)))">
         @for (p of precisions; track p) { <option [value]="p" [selected]="p === t().precision">{{ p.replaceAll('_', ' ') }}</option> }
       </select>
       @if (raw()) {
@@ -188,7 +189,7 @@ export class TimeInput {
     if (e.year !== null) this.set({ year: fromEra(e.year, bce) });
   }
 
-  protected setPrecision(precision: string): void {
+  protected setPrecision(precision: Precision): void {
     if (this.parts().year === null) return this.emit({ precision });
     this.set({}, precision);
   }

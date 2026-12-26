@@ -4,12 +4,12 @@ import { Router, RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { langChain, pick, snakText } from '../core/format';
-import { Datatype, Entity, EntityKind, Rank, Snak, SnakMap, Statement, Violation } from '../core/models';
+import { Conflict, Datatype, Entity, EntityKind, Rank, Snak, SnakMap, Statement, Violation } from '../core/models';
 import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
 import { EntityTabs } from '../pages/entity-tabs';
 import { FieldErrors, checkDraft, fieldOfPath, isBlank } from './checks';
-import { Conflict, Side, describe, resolve } from './conflicts';
+import { Side, describe, resolve } from './conflicts';
 import { SchemaEditor } from './schema-editor';
 import { FormSchema, applicable, expectations, qualifierFields, targetTypes, toFormSchema, typeProperty } from './schema-form';
 import { PropertyAdd } from './property-add';
@@ -689,13 +689,13 @@ function parseJson(text: string, what: string): unknown {
 
 function failure(e: unknown): Failure {
   if (!(e instanceof ApiError)) return { message: String(e) };
-  const b = e.body as unknown as Record<string, unknown>;
+  const b = e.body;
   return {
     message: e.message,
-    violations: b['violations'] as Violation[] | undefined,
-    currentRev: e.status === 409 && typeof b['current_rev'] === 'number' ? (b['current_rev'] as number) : undefined,
-    linkedFrom: Array.isArray(b['linked_from']) ? (b['linked_from'] as string[]) : undefined,
-    conflicts: Array.isArray(b['conflicts']) && b['conflicts'].length ? (b['conflicts'] as Conflict[]) : undefined,
-    merged: b['merged'] as Record<string, unknown> | undefined,
+    violations: b.violations,
+    currentRev: e.status === 409 ? b.current_rev : undefined,
+    linkedFrom: b.linked_from,
+    conflicts: b.conflicts?.length ? b.conflicts : undefined,
+    merged: b.merged,
   };
 }

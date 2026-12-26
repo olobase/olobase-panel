@@ -1,13 +1,4 @@
-import { Statement } from '../core/models';
-
-/** One part both sides changed differently (`409 edit_conflict`). */
-export interface Conflict {
-  path: string;
-  statement_id?: string;
-  base?: unknown;
-  theirs?: unknown;
-  ours?: unknown;
-}
+import { Conflict, Statement } from '../core/models';
 
 export type Side = 'ours' | 'theirs';
 

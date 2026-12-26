@@ -70,7 +70,7 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
       }
     }
 
-    @let l = list.value() ?? noList;
+    @let l = list.hasValue() ? list.value() : noList;
     @if (form(); as f) {
       <h2>{{ editing() ? 'Edit ' + f.name : 'New sign-in provider' }}</h2>
       <form class="provider" (submit)="$event.preventDefault(); save()">
@@ -259,9 +259,9 @@ export class OidcProvidersPage {
   }
 
   protected edit(p: OidcProvider): void {
-    const { id, created_at: _c, updated_at: _u, keys: _k, has_secret, ...input } = p;
+    const { id, keys: _k, has_secret, ...input } = p;
     this.editing.set(id);
-    this.form.set({ ...input, secret: '', removeSecret: false, hasSecret: !!has_secret });
+    this.form.set({ ...input, secret: '', removeSecret: false, hasSecret: has_secret });
     this.message.set(null);
   }
 
