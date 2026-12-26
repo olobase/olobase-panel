@@ -80,10 +80,6 @@ interface Form {
           <input id="name" name="name" [(ngModel)]="f.name" placeholder="Claude" required maxlength="100" />
           <p class="hint muted">Shown to the people who use it.</p>
 
-          <label for="model">Model</label>
-          <input id="model" name="model" [(ngModel)]="f.model" required autocomplete="off" spellcheck="false" />
-          <p class="hint muted">Its exact name at the provider, from their list of models.</p>
-
           <label for="api">API</label>
           <select id="api" name="api" [(ngModel)]="f.api">
             <option value="openai">OpenAI-compatible (Chat Completions)</option>
@@ -104,6 +100,19 @@ interface Form {
             <label class="check"><input type="checkbox" name="removeKey" [(ngModel)]="f.removeKey" /> Remove the stored key</label>
           } @else {
             <p class="hint muted">Stored encrypted; never shown again.</p>
+          }
+
+          <label for="model">Model</label>
+          <div class="with-button">
+            <input id="model" name="model" [(ngModel)]="f.model" required autocomplete="off" spellcheck="false" list="offered" />
+            <button type="button" [disabled]="busy()" (click)="listModels()" title="Ask the provider which models it offers">
+              {{ busy() === 'list' ? 'Asking…' : 'List models' }}</button>
+          </div>
+          <datalist id="offered">@for (m of offered(); track m) { <option [value]="m"></option> }</datalist>
+          @if (offered().length) {
+            <p class="hint muted">{{ offered().length }} models. Empty the field, or type part of a name, to choose one.</p>
+          } @else {
+            <p class="hint muted">Its exact name at the provider. “List models” asks the provider; most need the API key for that.</p>
           }
 
           <label class="check"><input type="checkbox" name="is_default" [(ngModel)]="f.is_default" /> Default: used unless someone picks another</label>
@@ -144,6 +153,8 @@ interface Form {
     .model select, .model input:not([type='checkbox']) { width: 100%; }
     .check { display: flex; align-items: center; gap: 0.45rem; margin-top: 1rem; }
     .hint { font-size: 0.85rem; margin: 0.25rem 0 0; }
+    .with-button { display: flex; gap: 0.5rem; }
+    .with-button button { flex: none; }
     .actions { margin-top: 1.25rem; display: flex; gap: 0.5rem; }
   `,
 })
@@ -159,7 +170,9 @@ export class AiModelsPage {
   protected readonly preset = signal<ModelPreset | null>(null);
   protected readonly form = signal<Form | null>(null);
   protected readonly editing = signal<AiModel | null>(null);
-  protected readonly busy = signal<'' | 'save' | 'test'>('');
+  protected readonly busy = signal<'' | 'save' | 'test' | 'list'>('');
+  /** Names of the provider's models, once asked for. */
+  protected readonly offered = signal<string[]>([]);
   protected readonly message = signal<{ ok: boolean; text: string; details: string[] } | null>(null);
 
   protected add(l: AiModelList): void {
@@ -171,6 +184,7 @@ export class AiModelsPage {
 
   protected edit(m: AiModel): void {
     this.editing.set(m);
+    this.offered.set([]);
     this.message.set(null);
     const { name, api, base_url, model, enabled, is_default } = m;
     this.form.set({ name, api, base_url, model, enabled, is_default, key: '', removeKey: false });
@@ -179,6 +193,7 @@ export class AiModelsPage {
   protected usePreset(f: Form, id: string): void {
     const p = MODEL_PRESETS.find((x) => x.id === id) ?? null;
     this.preset.set(p);
+    this.offered.set([]);
     const { name, api, base_url, model } = p ?? { name: '', api: 'openai' as const, base_url: '', model: '' };
     // A key typed for one provider is not for the next.
     this.form.set({ ...f, name, api, base_url, model, key: '' });
@@ -211,6 +226,24 @@ export class AiModelsPage {
       this.cancel();
       this.list.reload();
       this.message.set({ ok: true, text: `Saved ${saved.name}.`, details: [] });
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.busy.set('');
+    }
+  }
+
+  protected async listModels(): Promise<void> {
+    const f = this.form();
+    if (!f || this.busy()) return;
+    this.busy.set('list');
+    this.message.set(null);
+    try {
+      const { api, base_url, api_key } = this.input(f);
+      const r = await this.api.availableAiModels({ api, base_url, api_key, id: this.editing()?.id });
+      this.offered.set(r.models ?? []);
+      if (!r.ok) this.message.set({ ok: false, text: `The models cannot be listed: ${r.error}`, details: [] });
+      else if (!r.models?.length) this.message.set({ ok: false, text: 'The provider lists no models.', details: [] });
     } catch (e) {
       this.fail(e);
     } finally {
@@ -259,6 +292,6 @@ export class AiModelsPage {
   private fail(e: unknown): void {
     const names: Record<string, string> = { name: 'Name', api: 'API', base_url: 'Address', model: 'Model', api_key: 'API key' };
     const details = e instanceof ApiError ? (e.body.violations ?? []).map((v) => `${names[v.path] ?? v.path}: ${v.message}`) : [];
-    this.message.set({ ok: false, text: details.length ? 'Not saved.' : this.text(e), details });
+    this.message.set({ ok: false, text: details.length ? 'Please check:' : this.text(e), details });
   }
 }

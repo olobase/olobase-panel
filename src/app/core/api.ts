@@ -145,6 +145,11 @@ export class Api {
     return this.send('POST', '/admin/ai-models/test', input);
   }
 
+  /** The names of the models a provider offers; `name` and `model` are not needed. */
+  availableAiModels(input: Partial<AiModelTest> & Pick<AiModelTest, 'api'>): Promise<{ ok: boolean; models?: string[]; error?: string }> {
+    return this.send('POST', '/admin/ai-models/available', input);
+  }
+
   recentChanges(params: { kind?: EntityKind; before?: number; limit?: number } = {}): Promise<ChangesPage> {
     return this.get('/recent-changes', { lang: this.settings.lang(), ...params });
   }

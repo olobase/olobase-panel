@@ -23,7 +23,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
   },
   {
     id: 'gemini', label: 'Gemini (Google)', name: 'Gemini', api: 'openai', base_url: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    keys: 'https://aistudio.google.com/apikey', model: '',
+    keys: 'https://aistudio.google.com/apikey', model: 'gemini-3.8-flash',
+    note: 'Has a free tier with low limits. Google’s terms ask for the paid tier when people in the EU, Switzerland or the UK use it through you, and outside these countries it uses free-tier content to improve its products.',
   },
   {
     id: 'qwen', label: 'Qwen (Alibaba Cloud, Singapore)', name: 'Qwen', api: 'openai', base_url: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
@@ -31,11 +32,12 @@ export const MODEL_PRESETS: ModelPreset[] = [
   },
   {
     id: 'openrouter', label: 'OpenRouter', name: 'OpenRouter', api: 'openai', base_url: 'https://openrouter.ai/api/v1',
-    keys: 'https://openrouter.ai/keys', model: '', note: 'Many models with one key. Model names look like “vendor/model”.',
+    keys: 'https://openrouter.ai/keys', model: 'z-ai/glm-5.3:free',
+    note: 'Many models with one key. Those ending in “:free” cost nothing: 50 requests a day, 1,000 once you have bought 10 credits. Which ones are free changes; type “:free” in Model after listing them.',
   },
   {
     id: 'gwdg', label: 'GWDG SAIA (German academia)', name: 'GWDG', api: 'openai', base_url: 'https://chat-ai.academiccloud.de/v1',
-    model: '', note: 'For universities and research institutions in Germany; ask GWDG for a key.',
+    model: '', keys: 'https://kisski.gwdg.de/en/leistungen/2-02-llm-service/', note: 'For universities and research institutions, with an Academic ID. Its open models cost nothing; list the models once you have the key.',
   },
   {
     id: 'ollama', label: 'Ollama (your own machine)', name: 'Local model', api: 'openai', base_url: 'http://localhost:11434/v1',

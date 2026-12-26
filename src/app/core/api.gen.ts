@@ -696,6 +696,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/admin/ai-models/available': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * List the models a provider offers
+     * @description Takes the settings `test` takes; `name` and `model` are not needed.
+     */
+    post: operations['availableAiModels'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/admin/ai-models/{id}': {
     parameters: {
       query?: never;
@@ -3005,6 +3025,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Error. `code`: `unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   oidcCallback: {
@@ -3025,6 +3054,15 @@ export interface operations {
       };
       /** @description Error. `code`: `bad_request` */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unavailable` */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -3726,6 +3764,110 @@ export interface operations {
             ok: boolean;
             /** @description How long the answer took. */
             ms?: number;
+            error?: string;
+          };
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `admin_only`, `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Validation failed. `code`: `validation_failed` */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationError'];
+        };
+      };
+      /** @description Error. `code`: `unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  availableAiModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * Format: uuid
+           * @description A stored model, to use its API key.
+           */
+          id?: string;
+          name?: string;
+          /**
+           * @description `anthropic`: Messages API. `openai`: Chat Completions, also offered by most other providers and local servers.
+           * @enum {string}
+           */
+          api: 'anthropic' | 'openai';
+          /** @description Empty or absent: the address of Anthropic or OpenAI. */
+          base_url?: string;
+          model?: string;
+          /** @description Absent: keep the stored one; empty: remove it. Required again when `base_url` changes. */
+          api_key?: string;
+          /** @default true */
+          enabled?: boolean;
+          /** @default false */
+          is_default?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            /** @description Names for `model`. */
+            models?: string[];
             error?: string;
           };
         };
