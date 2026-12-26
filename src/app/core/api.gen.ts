@@ -399,6 +399,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/ai/models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Language models to choose from */
+    get: operations['aiModels'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/ai/sparql': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Write, correct or explain a query
+     * @description The query is not run for the user, only checked. May take a minute or more.
+     */
+    post: operations['aiSparql'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/login': {
     parameters: {
       query?: never;
@@ -619,6 +656,61 @@ export interface paths {
     post?: never;
     /** Remove a sign-in provider */
     delete: operations['deleteProvider'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/admin/ai-models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List language models */
+    get: operations['listAiModels'];
+    put?: never;
+    /** Add a language model */
+    post: operations['createAiModel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/admin/ai-models/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Try a language model without saving */
+    post: operations['testAiModel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/admin/ai-models/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /** Replace a language model */
+    put: operations['updateAiModel'];
+    post?: never;
+    /** Remove a language model */
+    delete: operations['deleteAiModel'];
     options?: never;
     head?: never;
     patch?: never;
@@ -924,7 +1016,7 @@ export interface components {
          * @description With `entity_deleted`.
          */
         deleted_at?: string;
-        /** @description With `too_many_attempts`: seconds. */
+        /** @description With `too_many_attempts` and `too_many_requests`: seconds. */
         retry_after?: number;
         /** @description With `edit_conflict` of a batch, instead of `current_rev`, `conflicts` and `merged`. */
         entries?: components['schemas']['EntryConflict'][];
@@ -1278,6 +1370,106 @@ export interface components {
       id: components['schemas']['EntityId'];
       current_rev: number;
       conflicts: components['schemas']['Conflict'][];
+    };
+    AiModel: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      /**
+       * @description `anthropic`: Messages API. `openai`: Chat Completions, also offered by most other providers and local servers.
+       * @enum {string}
+       */
+      api: 'anthropic' | 'openai';
+      base_url: string;
+      /** @description The model's name at the provider. */
+      model: string;
+      /** @description The last four characters of the API key. */
+      key_hint: string | null;
+      enabled: boolean;
+      is_default: boolean;
+      /** @description Whether an API key is stored. The key itself is never returned. */
+      has_key: boolean;
+    };
+    AiModelInput: {
+      name: string;
+      /**
+       * @description `anthropic`: Messages API. `openai`: Chat Completions, also offered by most other providers and local servers.
+       * @enum {string}
+       */
+      api: 'anthropic' | 'openai';
+      /** @description Empty or absent: the address of Anthropic or OpenAI. */
+      base_url?: string;
+      model: string;
+      /** @description Absent: keep the stored one; empty: remove it. Required again when `base_url` changes. */
+      api_key?: string;
+      /** @default true */
+      enabled?: boolean;
+      /** @default false */
+      is_default?: boolean;
+    };
+    AiModelTest: {
+      /**
+       * Format: uuid
+       * @description A stored model, to use its API key.
+       */
+      id?: string;
+      name: string;
+      /**
+       * @description `anthropic`: Messages API. `openai`: Chat Completions, also offered by most other providers and local servers.
+       * @enum {string}
+       */
+      api: 'anthropic' | 'openai';
+      /** @description Empty or absent: the address of Anthropic or OpenAI. */
+      base_url?: string;
+      model: string;
+      /** @description Absent: keep the stored one; empty: remove it. Required again when `base_url` changes. */
+      api_key?: string;
+      /** @default true */
+      enabled?: boolean;
+      /** @default false */
+      is_default?: boolean;
+    };
+    AiModelList: {
+      models: components['schemas']['AiModel'][];
+      /** @description Whether the server can store API keys (`OLOBASE_SECRET_KEY`). */
+      secrets: boolean;
+    };
+    AiChoice: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+    };
+    SparqlHelpRequest: {
+      /** @enum {string} */
+      task: 'write' | 'fix' | 'explain';
+      /** @description Required with `write`. */
+      question?: string;
+      /** @description Required with `fix` and `explain`; with `write`, the query to change. */
+      query?: string;
+      /** @description With `fix`: what the query engine said. */
+      error?: string;
+      /** @description Language of the explanation and of the labels. */
+      lang?: components['schemas']['LangTag'];
+      /**
+       * Format: uuid
+       * @description Absent: the default model.
+       */
+      model?: string;
+    };
+    SparqlHelp: {
+      /** @description `null` with `explain`, or when the model wrote none; the explanation then says why. */
+      query: string | null;
+      explanation: string;
+      /** @description Whether the query engine accepts the query; `null`: not known. */
+      check: {
+        ok: boolean;
+        error?: string;
+      } | null;
+      model: components['schemas']['AiChoice'];
+      usage: {
+        input_tokens: number;
+        output_tokens: number;
+      };
     };
   };
   responses: never;
@@ -2553,6 +2745,115 @@ export interface operations {
       };
     };
   };
+  aiModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The default first; empty: no help available. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            models: components['schemas']['AiChoice'][];
+          };
+        };
+      };
+    };
+  };
+  aiSparql: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SparqlHelpRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SparqlHelp'];
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `too_many_requests` */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `model_error` */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
   login: {
     parameters: {
       query?: never;
@@ -3258,6 +3559,305 @@ export interface operations {
     };
   };
   deleteProvider: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Done; no body. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `admin_only`, `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  listAiModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AiModelList'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `admin_only`, `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  createAiModel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AiModelInput'];
+      };
+    };
+    responses: {
+      /** @description Created. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AiModel'];
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `admin_only`, `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Validation failed. `code`: `validation_failed` */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationError'];
+        };
+      };
+    };
+  };
+  testAiModel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AiModelTest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            /** @description How long the answer took. */
+            ms?: number;
+            error?: string;
+          };
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `admin_only`, `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Validation failed. `code`: `validation_failed` */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationError'];
+        };
+      };
+      /** @description Error. `code`: `unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  updateAiModel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AiModelInput'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AiModel'];
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `admin_only`, `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Validation failed. `code`: `validation_failed` */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationError'];
+        };
+      };
+    };
+  };
+  deleteAiModel: {
     parameters: {
       query?: never;
       header?: never;
