@@ -23,19 +23,7 @@
       @if (pending()) { <span class="badge">{{ pending()! > 99 ? '99+' : pending() }}</span> }
     </a>
   }
-  <a class="connection" routerLink="/login" [title]="settings.server()">
-    <span class="dot" [class.write]="settings.canWrite()"></span>
-    {{ settings.canWrite() ? (settings.who() || 'Editing') : 'Sign in' }}
-    @if (countdown()) {
-      <span class="countdown" [class.ending]="ending()" tabindex="0" aria-describedby="session-tip">
-        {{ countdown() }}
-        <span class="tip" id="session-tip" role="tooltip">
-          For security, your session ends automatically at {{ endsAt() }}.
-          Sign in again then to keep editing.
-        </span>
-      </span>
-    }
-  </a>
+  <ob-user-menu />
   </div>
 </header>
 }

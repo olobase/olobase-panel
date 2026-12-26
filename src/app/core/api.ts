@@ -213,6 +213,11 @@ export class Api {
     return this.send('POST', '/auth/login', { username, password });
   }
 
+  /** A new admin password → a new session; every earlier admin session ends (`PUT /auth/password`). */
+  changePassword(current: string, next: string): Promise<Session> {
+    return this.send('PUT', '/auth/password', { current_password: current, new_password: next });
+  }
+
   /** Who the current token belongs to; 401 if it is not valid. */
   whoami(token?: string): Promise<Identity> {
     return this.request('GET', '/auth/whoami', undefined, {}, token);

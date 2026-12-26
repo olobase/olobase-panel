@@ -1,6 +1,5 @@
 import { Routes } from '@angular/router';
 
-import { AiModelsPage } from './pages/ai-models-page';
 import { ApiKeysPage } from './pages/api-keys-page';
 import { AuthCallbackPage } from './pages/auth-callback-page';
 import { EntityPage } from './pages/entity-page';
@@ -23,10 +22,11 @@ export const routes: Routes = [
   { path: 'query', loadComponent: () => import('./query/query-page').then((m) => m.QueryPage), data: { full: true }, title: 'Query · Olobase' },
   { path: 'login', component: LoginPage, title: 'Sign in · Olobase' },
   { path: 'login/admin', component: LoginPage, title: 'Admin sign-in · Olobase', data: { admin: true } },
+  { path: 'profile', loadComponent: () => import('./pages/profile-page').then((m) => m.ProfilePage), title: 'Profile · Olobase' },
   { path: 'auth/callback', component: AuthCallbackPage, title: 'Signing in · Olobase' },
   { path: 'settings/members', component: MembersPage, title: 'Members · Olobase' },
   { path: 'settings/api-keys', component: ApiKeysPage, title: 'API keys · Olobase' },
-  { path: 'settings/ai-models', component: AiModelsPage, title: 'AI models · Olobase' },
+  { path: 'settings/ai-models', loadComponent: () => import('./pages/ai-models-page').then((m) => m.AiModelsPage), title: 'AI models · Olobase' },
   { path: 'settings/sign-in-providers', component: OidcProvidersPage, title: 'Sign-in providers · Olobase' },
   { path: 'settings', component: SettingsPage, title: 'Settings · Olobase' },
   { path: 'entity/:id', component: EntityPage, title: 'Olobase' },
