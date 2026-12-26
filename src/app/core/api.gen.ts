@@ -82,6 +82,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/entities/export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export entities
+     * @description Every matching entity as NDJSON: one entity per line, the same document as `GET /entities/{id}`, in the order of `GET /entities`. Sent while it is read, so there is no size limit. If the server cannot finish, the connection is cut; continue with `after`.
+     */
+    get: operations['exportEntities'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/entities/delete-all': {
     parameters: {
       query?: never;
@@ -333,7 +353,7 @@ export interface paths {
     };
     /**
      * SPARQL query
-     * @description Read-only SPARQL 1.1 Protocol. The installation's prefixes are added. Result format by `Accept`.
+     * @description Read-only SPARQL 1.1 Protocol. The installation's prefixes are added. Result format by `Accept`. Results are sent as the engine produces them; if it fails midway, the connection is cut.
      */
     get: operations['sparqlGet'];
     put?: never;
@@ -1526,6 +1546,44 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ValidationError'];
+        };
+      };
+    };
+  };
+  exportEntities: {
+    parameters: {
+      query?: {
+        /** @description Only this kind. */
+        kind?: components['parameters']['kind'];
+        /** @description Only items of this type. */
+        type?: components['schemas']['EntityId'];
+        /** @description Continue after this entity. */
+        after?: components['schemas']['EntityId'];
+        /** @description `false` names properties by ID instead of key. */
+        keys?: components['parameters']['keys'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One `Entity` per line. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/x-ndjson': components['schemas']['Entity'];
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
         };
       };
     };
