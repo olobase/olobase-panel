@@ -8,7 +8,11 @@ import { Oidc } from '../core/oidc';
 import { formatDateTime } from '../core/format';
 import { Settings } from '../core/settings';
 
-/** `/login`: sign in through a provider or with the admin account, or sign out. */
+/**
+ * `/login`: sign in through a provider, or sign out. `/login/admin`: the
+ * built-in admin account, with its own address so that it stays reachable
+ * whatever happens to the providers.
+ */
 @Component({
   selector: 'ob-login-page',
   imports: [FormsModule, RouterLink],
@@ -21,33 +25,39 @@ import { Settings } from '../core/settings';
       </p>
       <p><button type="button" (click)="signOut()">Sign out</button></p>
     } @else {
-      <h1>Sign in</h1>
       @let config = auth.value();
-      @if (config && config.oidc.length) {
-        <div class="providers">
-          @for (p of config.oidc; track p.id) {
-            <button type="button" class="primary" [disabled]="busy()" (click)="viaProvider(p)">Sign in with {{ p.name }}</button>
-          }
-        </div>
-      }
-      @if (config && !config.password_login) {
-        @if (!config.oidc.length) {
+      @if (admin()) {
+        <h1>Admin sign-in</h1>
+        <p class="muted">The built-in account, for setting up and for when a sign-in provider does not work.</p>
+        @if (config && !config.password_login) {
           <div class="notice info">
-            This server has no password login. Use a token from its <code>OLOBASE_TOKENS</code> in
-            <a routerLink="/settings">Settings</a>.
+            This server has no admin password yet. Set one on the machine it runs on, in the folder of olobase:
+            <pre>./setup.sh admin-password</pre>
           </div>
+        } @else if (config) {
+          <form class="login" (submit)="$event.preventDefault(); signIn()">
+            <label for="user">User name</label>
+            <input id="user" name="user" [(ngModel)]="username" autocomplete="username" required />
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" [(ngModel)]="password" autocomplete="current-password" required />
+            <p class="actions">
+              <button class="primary" type="submit" [disabled]="busy() || !password">Sign in</button>
+            </p>
+          </form>
         }
+        <p><a routerLink="/login" [queryParams]="{ back: back() }">Other ways to sign in</a></p>
       } @else {
-        @if (config?.oidc?.length) { <h2>Admin account</h2> }
-        <form class="login" (submit)="$event.preventDefault(); signIn()">
-          <label for="user">User name</label>
-          <input id="user" name="user" [(ngModel)]="username" autocomplete="username" required />
-          <label for="password">Password</label>
-          <input id="password" name="password" type="password" [(ngModel)]="password" autocomplete="current-password" required />
-          <p class="actions">
-            <button class="primary" type="submit" [disabled]="busy() || !password">Sign in</button>
-          </p>
-        </form>
+        <h1>Sign in</h1>
+        @if (config && config.oidc.length) {
+          <div class="providers">
+            @for (p of config.oidc; track p.id) {
+              <button type="button" class="primary" [disabled]="busy()" (click)="viaProvider(p)">Sign in with {{ p.name }}</button>
+            }
+          </div>
+        } @else if (config) {
+          <p>No sign-in provider is available on this server.</p>
+        }
+        <p><a routerLink="/login/admin" [queryParams]="{ back: back() }">Sign in as administrator</a></p>
       }
       @if (error()) { <div class="notice error" role="alert">{{ error() }}</div> }
       @if (auth.error()) { <div class="notice error" role="alert">{{ errorText(auth.error()) }}</div> }
@@ -63,7 +73,7 @@ import { Settings } from '../core/settings';
     .actions { margin-top: 1.1rem; }
     .small { font-size: 0.85rem; }
     .providers { display: flex; flex-direction: column; gap: 0.5rem; max-width: 22rem; margin-bottom: 1.5rem; }
-    h2 { font-size: 1rem; }
+    pre { margin: 0.5rem 0 0; }
   `,
 })
 export class LoginPage {
@@ -74,6 +84,8 @@ export class LoginPage {
 
   /** Where to go after signing in (`?back=/entity/E1/edit`). */
   readonly back = input<string>();
+  /** From the route: the admin account's own page. */
+  readonly admin = input(false);
 
   protected username = 'admin';
   protected password = '';

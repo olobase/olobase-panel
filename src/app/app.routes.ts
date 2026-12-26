@@ -21,6 +21,7 @@ export const routes: Routes = [
   { path: 'search', component: SearchPage, title: 'Search · Olobase' },
   { path: 'query', loadComponent: () => import('./query/query-page').then((m) => m.QueryPage), data: { full: true }, title: 'Query · Olobase' },
   { path: 'login', component: LoginPage, title: 'Sign in · Olobase' },
+  { path: 'login/admin', component: LoginPage, title: 'Admin sign-in · Olobase', data: { admin: true } },
   { path: 'auth/callback', component: AuthCallbackPage, title: 'Signing in · Olobase' },
   { path: 'settings/members', component: MembersPage, title: 'Members · Olobase' },
   { path: 'settings/api-keys', component: ApiKeysPage, title: 'API keys · Olobase' },
