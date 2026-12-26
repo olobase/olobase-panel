@@ -66,6 +66,17 @@ export type ApiKey = Schemas['ApiToken'];
 /** Someone who signed in through a provider (`/admin/members`). */
 export type Member = Schemas['Member'];
 
+/** A language model as the admin manages it (`/admin/ai-models`); never its key. */
+export type AiModel = Schemas['AiModel'];
+export type AiModelInput = Schemas['AiModelInput'];
+export type AiModelTest = Schemas['AiModelTest'];
+export type AiModelList = Schemas['AiModelList'];
+/** A language model to choose from (`GET /ai/models`). */
+export type AiChoice = Schemas['AiChoice'];
+/** `POST /ai/sparql`: a query written, corrected or explained. */
+export type SparqlHelpRequest = Schemas['SparqlHelpRequest'];
+export type SparqlHelp = Schemas['SparqlHelp'];
+
 /** A term in SPARQL 1.1 Query Results JSON. */
 export interface SparqlTerm {
   type: 'uri' | 'literal' | 'bnode' | 'typed-literal';

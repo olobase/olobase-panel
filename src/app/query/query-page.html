@@ -27,6 +27,11 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>Run
       </button>
     }
+    @if (ai.models().length) {
+      <button type="button" (click)="toggle('ai')" [class.on]="drawer() === 'ai'" [attr.aria-expanded]="drawer() === 'ai'" title="Let a language model write, correct or explain a query">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.5l1.7 4.8 4.8 1.7-4.8 1.7L11 17.5l-1.7-4.8L4.5 11l4.8-1.7zM18.5 15.5v5M16 18h5" /></svg>Ask AI
+      </button>
+    }
     <button type="button" (click)="toggle('builder')" [class.on]="drawer() === 'builder'" [attr.aria-expanded]="drawer() === 'builder'" title="Build a query from a form">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>Builder
     </button>
@@ -48,12 +53,13 @@
   </nav>
 
   @if (drawer(); as d) {
-    <aside [attr.aria-label]="{ builder: 'Query builder', saved: 'Saved queries', examples: 'Examples', help: 'Help' }[d]">
+    <aside [attr.aria-label]="drawerTitles[d]">
       <div class="aside-head">
-        <h2>{{ { builder: 'Query builder', saved: 'Saved queries', examples: 'Examples', help: 'Help' }[d] }}</h2>
+        <h2>{{ drawerTitles[d] }}</h2>
         <button type="button" class="icon" (click)="drawer.set('')" aria-label="Close this panel">×</button>
       </div>
       @switch (d) {
+        @case ('ai') { <ob-ai-panel (run)="work.start(tab())" /> }
         @case ('builder') {
           @if (modelData.error()) {
             <div class="notice error">The properties could not be loaded from the server.</div>
@@ -164,7 +170,12 @@
           } @else {
             <div class="message">
               @if (run().error; as err) { <div class="notice error"><pre>{{ err }}</pre></div> } @else { <p class="muted">Stopped.</p> }
-              <button type="button" (click)="work.clearRun(tab().id)">Close</button>
+              <div class="choices">
+                @if (run().error && ai.models().length) {
+                  <button type="button" class="primary" [disabled]="ai.current()?.busy" (click)="fixWithAi(run().error)">Fix with AI</button>
+                }
+                <button type="button" (click)="work.clearRun(tab().id)">Close</button>
+              </div>
             </div>
           }
         </div>

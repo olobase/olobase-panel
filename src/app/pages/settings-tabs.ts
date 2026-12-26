@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Api } from '../core/api';
 import { Settings } from '../core/settings';
 
-export type SettingsTab = 'general' | 'members' | 'providers' | 'keys';
+export type SettingsTab = 'general' | 'members' | 'providers' | 'keys' | 'ai';
 
 /** Tabs of the settings pages; the admin ones only for admins. */
 @Component({
@@ -18,6 +18,7 @@ export type SettingsTab = 'general' | 'members' | 'providers' | 'keys';
         <a routerLink="/settings/members" [class.current]="current() === 'members'">Members</a>
         <a routerLink="/settings/sign-in-providers" [class.current]="current() === 'providers'">Sign-in providers</a>
         <a routerLink="/settings/api-keys" [class.current]="current() === 'keys'">API keys</a>
+        <a routerLink="/settings/ai-models" [class.current]="current() === 'ai'">AI models</a>
       }
     </nav>
   `,

@@ -3,6 +3,11 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 
 import {
+  AiChoice,
+  AiModel,
+  AiModelInput,
+  AiModelList,
+  AiModelTest,
   ApiErrorBody,
   ApiKey,
   Member,
@@ -22,6 +27,8 @@ import {
   OidcProviderList,
   SearchPage,
   Session,
+  SparqlHelp,
+  SparqlHelpRequest,
   SparqlResults,
   Term,
   Violation,
@@ -104,6 +111,38 @@ export class Api {
       }
       throw toApiError(e);
     }
+  }
+
+  /** The language models that help with SPARQL, the default first; empty: none. */
+  aiModels(): Promise<{ models: AiChoice[] }> {
+    return this.get('/ai/models');
+  }
+
+  /** Writes, corrects or explains a query; may take minutes. Aborting `signal` stops it. */
+  aiSparql(body: SparqlHelpRequest, signal?: AbortSignal): Promise<SparqlHelp> {
+    return this.request('POST', '/ai/sparql', body, {}, undefined, signal);
+  }
+
+  /** The language models with their settings, without their keys (admins only). */
+  adminAiModels(): Promise<AiModelList> {
+    return this.request('GET', '/admin/ai-models', undefined, {}, this.settings.token());
+  }
+
+  createAiModel(input: AiModelInput): Promise<AiModel> {
+    return this.send('POST', '/admin/ai-models', input);
+  }
+
+  updateAiModel(id: string, input: AiModelInput): Promise<AiModel> {
+    return this.send('PUT', `/admin/ai-models/${encodeURIComponent(id)}`, input);
+  }
+
+  deleteAiModel(id: string): Promise<void> {
+    return this.send('DELETE', `/admin/ai-models/${encodeURIComponent(id)}`);
+  }
+
+  /** Sends a model one short question; saves nothing. */
+  testAiModel(input: AiModelTest): Promise<{ ok: boolean; ms?: number; error?: string }> {
+    return this.send('POST', '/admin/ai-models/test', input);
   }
 
   recentChanges(params: { kind?: EntityKind; before?: number; limit?: number } = {}): Promise<ChangesPage> {
@@ -247,6 +286,7 @@ export class Api {
     params: Params,
     /** Sends this token, also with GET (for `/auth/whoami`). */
     withToken?: string,
+    signal?: AbortSignal,
   ): Promise<T> {
     let httpParams = new HttpParams();
     for (const [k, v] of Object.entries(params)) {
@@ -260,15 +300,15 @@ export class Api {
       headers['Authorization'] = `Bearer ${token}`;
     }
     try {
-      return await firstValueFrom(
-        this.http.request<T>(method, this.settings.server() + path, {
-          body,
-          headers,
-          params: httpParams,
-          // Always ask the server again: an entity can come back after a 410.
-          cache: 'no-cache',
-        }),
-      );
+      signal?.throwIfAborted();
+      const answer = this.http.request<T>(method, this.settings.server() + path, {
+        body,
+        headers,
+        params: httpParams,
+        // Always ask the server again: an entity can come back after a 410.
+        cache: 'no-cache',
+      });
+      return await firstValueFrom(signal ? answer.pipe(takeUntil(fromEvent(signal, 'abort'))) : answer);
     } catch (e) {
       const err = toApiError(e);
       // A session that the server no longer accepts (expired, or the server's

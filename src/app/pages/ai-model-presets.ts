@@ -1,0 +1,44 @@
+/** Settings for well-known providers of language models; picking one fills the form. */
+export interface ModelPreset {
+  id: string;
+  label: string;
+  name: string;
+  api: 'anthropic' | 'openai';
+  base_url: string;
+  /** Where to create an API key. */
+  keys?: string;
+  model: string;
+  note?: string;
+}
+
+export const MODEL_PRESETS: ModelPreset[] = [
+  {
+    id: 'anthropic', label: 'Claude (Anthropic)', name: 'Claude', api: 'anthropic', base_url: 'https://api.anthropic.com',
+    keys: 'https://platform.claude.com/settings/keys', model: 'claude-opus-5-6',
+    note: 'A Claude Pro or Max subscription does not include API use; it is billed separately. claude-sonnet-5-6 costs half as much.',
+  },
+  {
+    id: 'openai', label: 'ChatGPT (OpenAI)', name: 'ChatGPT', api: 'openai', base_url: 'https://api.openai.com/v1',
+    keys: 'https://platform.openai.com/api-keys', model: '', note: 'A ChatGPT subscription does not include API use; it is billed separately.',
+  },
+  {
+    id: 'gemini', label: 'Gemini (Google)', name: 'Gemini', api: 'openai', base_url: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    keys: 'https://aistudio.google.com/apikey', model: '',
+  },
+  {
+    id: 'qwen', label: 'Qwen (Alibaba Cloud, Singapore)', name: 'Qwen', api: 'openai', base_url: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    model: '', note: 'Other regions have other addresses; a key works only in its own region.',
+  },
+  {
+    id: 'openrouter', label: 'OpenRouter', name: 'OpenRouter', api: 'openai', base_url: 'https://openrouter.ai/api/v1',
+    keys: 'https://openrouter.ai/keys', model: '', note: 'Many models with one key. Model names look like “vendor/model”.',
+  },
+  {
+    id: 'gwdg', label: 'GWDG SAIA (German academia)', name: 'GWDG', api: 'openai', base_url: 'https://chat-ai.academiccloud.de/v1',
+    model: '', note: 'For universities and research institutions in Germany; ask GWDG for a key.',
+  },
+  {
+    id: 'ollama', label: 'Ollama (your own machine)', name: 'Local model', api: 'openai', base_url: 'http://localhost:11434/v1',
+    model: '', note: 'No key, and nothing leaves your machine. If olobase runs in Docker, “localhost” is its container: use the host’s address. Set OLLAMA_CONTEXT_LENGTH to 32768 or more.',
+  },
+];

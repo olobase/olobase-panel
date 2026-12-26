@@ -4,6 +4,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { Api } from '../core/api';
 import { Settings, effectiveTheme } from '../core/settings';
+import { AiHelp } from './ai-help';
+import { AiPanel } from './ai-panel';
 import { BuilderSpec, buildQuery, emptySpec, isEmpty } from './builder';
 import { BuilderPanel } from './builder-panel';
 import { Model } from './model';
@@ -34,7 +36,7 @@ const EXAMPLES: { title: string; about: string; query: string }[] = [
   },
 ];
 
-type Drawer = '' | 'builder' | 'saved' | 'examples' | 'help';
+type Drawer = '' | 'ai' | 'builder' | 'saved' | 'examples' | 'help';
 
 const SPLIT_KEY = 'olobase-query-split';
 
@@ -53,7 +55,7 @@ export class FocusOnShow {
 /** `/query`: a full-window workbench for SPARQL. `?q=` opens a query in a tab and runs it. */
 @Component({
   selector: 'ob-query-page',
-  imports: [RouterLink, SparqlEditor, BuilderPanel, ResultsView, FocusOnShow],
+  imports: [RouterLink, SparqlEditor, AiPanel, BuilderPanel, ResultsView, FocusOnShow],
   templateUrl: './query-page.html',
   styleUrl: './query-page.css',
   host: { '(document:keydown)': 'onKey($event)' },
@@ -64,6 +66,7 @@ export class QueryPage {
   private readonly location = inject(Location);
   private readonly settings = inject(Settings);
   protected readonly work = inject(QueryWorkspace);
+  protected readonly ai = inject(AiHelp);
   private readonly editor = viewChild.required(SparqlEditor);
   private readonly panes = viewChild.required<ElementRef<HTMLElement>>('panes');
   private readonly saveDialog = viewChild.required<ElementRef<HTMLDialogElement>>('saveDialog');
@@ -102,8 +105,12 @@ export class QueryPage {
     return this.work.saved().filter((s) => !words || `${s.name}\n${s.text}`.toLocaleLowerCase().includes(words));
   });
 
+  protected readonly drawerTitles = { ai: 'Ask AI', builder: 'Query builder', saved: 'Saved queries', examples: 'Examples', help: 'Help' };
+
   constructor() {
     this.work.open();
+    // The admin may have added one since the last visit.
+    this.ai.refresh();
     const q = inject(ActivatedRoute).snapshot.queryParamMap.get('q');
     if (q?.trim()) {
       this.work.openText(q);
@@ -116,6 +123,12 @@ export class QueryPage {
 
   protected toggle(drawer: Drawer): void {
     this.drawer.update((d) => (d === drawer ? '' : drawer));
+  }
+
+  /** Next to the engine's error message. */
+  protected fixWithAi(error: string): void {
+    this.drawer.set('ai');
+    if (this.settings.canWrite() && this.ai.agreed()) void this.ai.fix(this.tab(), error, this.ai.current()?.question);
   }
 
   protected toggleTheme(): void {
@@ -137,6 +150,7 @@ export class QueryPage {
   }
 
   protected closeTab(t: QueryTab): void {
+    this.ai.stop(t.id);
     const undo = this.work.close(t.id);
     if (t.text.trim() && (!t.saved || this.work.changed(t) || !this.work.savedOf(t))) this.say(`Closed “${t.title}”.`, undo);
   }

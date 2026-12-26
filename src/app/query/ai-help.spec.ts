@@ -1,0 +1,92 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { Api, ApiError } from '../core/api';
+import { SparqlHelp, SparqlHelpRequest } from '../core/models';
+import { Settings } from '../core/settings';
+import { AiHelp, titleFrom } from './ai-help';
+import { lineDiff } from './line-diff';
+import { QueryWorkspace } from './workspace';
+
+let answer: (r: SparqlHelpRequest, signal?: AbortSignal) => Promise<SparqlHelp>;
+const said = (query: string | null): SparqlHelp => ({
+  query, explanation: 'x', check: query ? { ok: true } : null, model: { id: 'm', name: 'M' }, usage: { input_tokens: 1, output_tokens: 1 },
+});
+
+describe('AiHelp', () => {
+  let work: QueryWorkspace;
+  let ai: AiHelp;
+  let asked: SparqlHelpRequest[];
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    asked = [];
+    answer = async () => said('SELECT 2');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: Api, useValue: { aiModels: async () => ({ models: [] }), aiSparql: (r: SparqlHelpRequest, s?: AbortSignal) => (asked.push(r), answer(r, s)) } },
+        { provide: Settings, useValue: { server: signal('https://a.example.org'), lang: () => 'tr' } },
+      ],
+    });
+    work = TestBed.inject(QueryWorkspace);
+    work.open();
+    ai = TestBed.inject(AiHelp);
+  });
+
+  it('writes straight into an empty tab', async () => {
+    await ai.write(work.active(), 'all cities', false);
+    expect(asked[0]).toMatchObject({ task: 'write', question: 'all cities', query: undefined, lang: 'tr' });
+    expect(work.active()).toMatchObject({ title: 'all cities', text: 'SELECT 2' });
+    expect(ai.current()?.query).toBe('applied');
+  });
+
+  it('never replaces a query without asking', async () => {
+    const tab = work.active();
+    work.patch(tab.id, { text: 'SELECT 1' });
+    await ai.fix(work.active(), 'bad');
+    expect(asked[0]).toMatchObject({ task: 'fix', query: 'SELECT 1', error: 'bad' });
+    expect(work.active().text).toBe('SELECT 1');
+    ai.apply(tab.id);
+    expect(work.active().text).toBe('SELECT 2');
+    // A new query goes to a tab of its own.
+    await ai.write(work.active(), 'more', false);
+    expect(work.tabs().map((t) => t.title)).toEqual(['Query 1', 'more']);
+  });
+
+  it('keeps what was typed while the model was writing', async () => {
+    let done!: (h: SparqlHelp) => void;
+    answer = () => new Promise((r) => (done = r));
+    const p = ai.write(work.active(), 'x', false);
+    work.patch(work.active().id, { text: 'typed' });
+    done(said('SELECT 2'));
+    await p;
+    expect(work.active().text).toBe('typed');
+    expect(ai.current()?.query).toBe('shown');
+  });
+
+  it('explains errors and stops', async () => {
+    answer = async () => { throw new ApiError(429, { code: 'too_many_requests', message: 'm', retry_after: 90 }); };
+    await ai.explain(work.active());
+    expect(ai.current()?.error).toContain('2 minutes');
+    answer = (_, s) => new Promise((_r, no) => s!.addEventListener('abort', () => no(new Error('aborted'))));
+    const p = ai.explain(work.active());
+    ai.stop(work.active().id);
+    await p;
+    expect(ai.current()).toMatchObject({ busy: false, error: 'Stopped.' });
+  });
+
+  it('shortens titles', () => {
+    expect(titleFrom('  a \n b ')).toBe('a b');
+    expect(titleFrom('x'.repeat(60))).toHaveLength(40);
+  });
+});
+
+describe('lineDiff', () => {
+  it('finds changed lines', () => {
+    expect(lineDiff('a\nb\nc\n', 'a\nB\nc\nd').map((l) => l.kind[0] + l.text)).toEqual(['sa', 'rb', 'aB', 'sc', 'ad']);
+    expect(lineDiff('a', 'a\n').every((l) => l.kind === 'same')).toBe(true);
+  });
+});
