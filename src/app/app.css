@@ -10,7 +10,7 @@
 .brand {
   display: flex; align-items: center; gap: 0.5rem;
   font-family: var(--font-brand); font-weight: 700; font-size: 1.25rem;
-  color: var(--ink); text-decoration: none; min-width: 11rem;
+  color: var(--ink); text-decoration: none; min-width: 11.75rem;
 }
 .theme-toggle {
   margin-left: auto; margin-right: -0.75rem;
@@ -37,15 +37,15 @@
 
 .frame { display: flex; min-height: calc(100vh - 3.4rem); }
 .side {
-  width: 11rem; flex: none; padding: 1.25rem 1.25rem;
-  display: flex; flex-direction: column; gap: 0.15rem;
-  font-size: 0.92rem;
+  width: 12.5rem; flex: none; padding: 1.25rem 1.25rem;
+  display: flex; flex-direction: column; gap: 0.2rem;
+  font-size: 1.07rem;
 }
 .side h2 {
-  margin: 1rem 0 0.25rem; font-size: 0.75rem; font-weight: 600;
+  margin: 1.15rem 0 0.3rem; font-size: 0.83rem; font-weight: 600;
   text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
 }
-.side a { color: var(--link); text-decoration: none; padding: 0.1rem 0; }
+.side a { color: var(--link); text-decoration: none; padding: 0.15rem 0; white-space: nowrap; }
 .side a:hover { text-decoration: underline; }
 .side a.current { color: var(--ink); font-weight: 600; }
 main {
