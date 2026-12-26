@@ -62,6 +62,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/entities/batch': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create and update many entities
+     * @description Up to 10,000 entities and 64 MB in one transaction: all are written or none. An entry without `id`, or with a local ID (`_:name`), is created; one with an entity ID is updated and needs `base_rev` (or `rev`). A local ID stands for the new entity wherever the request expects an entity ID. Violation paths start with the entry: `entities[3].labels.en`.
+     */
+    post: operations['writeBatch'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/entities/delete-all': {
     parameters: {
       query?: never;
@@ -886,6 +906,8 @@ export interface components {
         deleted_at?: string;
         /** @description With `too_many_attempts`: seconds. */
         retry_after?: number;
+        /** @description With `edit_conflict` of a batch, instead of `current_rev`, `conflicts` and `merged`. */
+        entries?: components['schemas']['EntryConflict'][];
       };
     };
     Violation: {
@@ -1187,6 +1209,56 @@ export interface components {
       server_sign_in: boolean;
       secrets: boolean;
     };
+    /** @description One entity of a batch: a new one (no `id`, or a local ID) or an update (`id` and `base_rev`). Wherever the document holds an entity ID, the local ID of a new entity of the same batch may stand instead; the ID patterns do not show this. */
+    BatchEntry: components['schemas']['EntityDoc'] & {
+      /** @description Update: the revision the edit is based on. `rev` from a read counts too. */
+      base_rev?: number;
+      /** @description Accepted on update as `base_rev`. */
+      rev?: number;
+      /** @description Entity ID to update, or a local ID (`_:name`) for a new entity. */
+      id?: string;
+      /** @description Edit summary. */
+      comment?: string;
+    };
+    BatchRequest: {
+      /** @description Change comment of every entry without one of its own. */
+      comment?: string;
+      entities: components['schemas']['BatchEntry'][];
+    };
+    BatchResult: {
+      dry_run: boolean;
+      created: number;
+      updated: number;
+      unchanged: number;
+      /** @description In the order of the request. */
+      entities: components['schemas']['BatchEntryResult'][];
+      /** @description Properties created because the batch uses their keys. */
+      created_properties?: {
+        /** @description Not in a dry run. */
+        id?: components['schemas']['EntityId'];
+        key: string;
+        datatype: components['schemas']['Datatype'];
+      }[];
+      warnings?: components['schemas']['Warning'][];
+    };
+    BatchEntryResult: {
+      /** @description Left out for new entities in a dry run. */
+      id?: components['schemas']['EntityId'];
+      /** @description Not in a dry run. */
+      rev?: number;
+      /** @enum {string} */
+      status: 'created' | 'updated' | 'unchanged';
+      /** @description The local ID the entry was sent with. */
+      local_id?: string;
+    };
+    /** @description One update of a batch that conflicts with the current revision. */
+    EntryConflict: {
+      /** @description Position in `entities`, from 0. */
+      index: number;
+      id: components['schemas']['EntityId'];
+      current_rev: number;
+      conflicts: components['schemas']['Conflict'][];
+    };
   };
   responses: never;
   parameters: {
@@ -1357,6 +1429,89 @@ export interface operations {
       };
       /** @description Error. `code`: `key_conflict` */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Validation failed. `code`: `validation_failed` */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationError'];
+        };
+      };
+    };
+  };
+  writeBatch: {
+    parameters: {
+      query?: {
+        /** @description `false` names properties by ID instead of key. */
+        keys?: components['parameters']['keys'];
+        /** @description Check everything, write nothing. */
+        dry_run?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BatchRequest'];
+      };
+    };
+    responses: {
+      /** @description Written (or, with `dry_run`, valid). */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BatchResult'];
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `edit_conflict` (with `entries`), `key_conflict` */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `too_large` */
+      413: {
         headers: {
           [name: string]: unknown;
         };
