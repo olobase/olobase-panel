@@ -71,6 +71,8 @@ export type AiModel = Schemas['AiModel'];
 export type AiModelInput = Schemas['AiModelInput'];
 export type AiModelTest = Schemas['AiModelTest'];
 export type AiModelList = Schemas['AiModelList'];
+/** One step of trying a model out. */
+export type AiLogLine = Schemas['AiLogLine'];
 /** A language model to choose from (`GET /ai/models`). */
 export type AiChoice = Schemas['AiChoice'];
 /** `POST /ai/sparql`: a query written, corrected or explained. */

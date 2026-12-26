@@ -28,7 +28,8 @@ export const MODEL_PRESETS: ModelPreset[] = [
   },
   {
     id: 'qwen', label: 'Qwen (Alibaba Cloud, Singapore)', name: 'Qwen', api: 'openai', base_url: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
-    model: '', note: 'Other regions have other addresses; a key works only in its own region.',
+    keys: 'https://www.alibabacloud.com/help/en/model-studio/get-api-key', model: '',
+    note: 'Choose the Singapore region for the key: other regions have other addresses. New users get a free quota for 90 days; turn on “Free Quota Only” there to avoid charges.',
   },
   {
     id: 'openrouter', label: 'OpenRouter', name: 'OpenRouter', api: 'openai', base_url: 'https://openrouter.ai/api/v1',

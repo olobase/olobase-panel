@@ -1,8 +1,8 @@
-import { Component, inject, resource, signal } from '@angular/core';
+import { Component, ElementRef, effect, inject, resource, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { Api, ApiError } from '../core/api';
-import { AiModel, AiModelInput, AiModelList } from '../core/models';
+import { AiLogLine, AiModel, AiModelInput, AiModelList } from '../core/models';
 import { Settings } from '../core/settings';
 import { MODEL_PRESETS, ModelPreset } from './ai-model-presets';
 import { SettingsTabs } from './settings-tabs';
@@ -130,6 +130,20 @@ interface Form {
       }
     }
 
+    @if (log().length || waiting() !== null) {
+      <section class="console" aria-label="Log">
+        <div class="bar"><span>Log</span>
+          <button type="button" (click)="copyLog()">{{ copied() ? 'Copied' : 'Copy' }}</button>
+          <button type="button" [disabled]="waiting() !== null" (click)="log.set([])">Close</button></div>
+        <div class="lines" role="log" tabindex="0" #lines>
+          @for (l of log(); track $index) {
+            <div [class]="tone(l.text)"><span class="at">{{ at(l.ms) }}</span>{{ l.text }}</div>
+          }
+          @if (waiting(); as s) { <div class="wait"><span class="at">{{ s }} s</span>waiting for the provider…</div> }
+        </div>
+      </section>
+    }
+
     @if (message(); as m) {
       <div class="notice" [class.info]="m.ok" [class.error]="!m.ok" role="status">
         {{ m.text }}
@@ -153,6 +167,18 @@ interface Form {
     .model select, .model input:not([type='checkbox']) { width: 100%; }
     .check { display: flex; align-items: center; gap: 0.45rem; margin-top: 1rem; }
     .hint { font-size: 0.85rem; margin: 0.25rem 0 0; }
+    .console { margin: 1rem 0; border-radius: 6px; overflow: hidden; background: #0c0c0c; color: #d6d6d6; color-scheme: dark; border: 1px solid #333; }
+    .bar { display: flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.4rem 0.2rem 0.75rem; background: #1d1d1d; font-size: 0.85rem; }
+    .bar span { margin-right: auto; }
+    .bar button { height: 1.7rem; border: 0; background: none; color: #d6d6d6; font-size: 0.85rem; padding: 0 0.5rem; }
+    .bar button:hover:not(:disabled) { background: #333; }
+    .lines { max-height: 20rem; overflow-y: auto; padding: 0.6rem 0.75rem; font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.6; }
+    .lines > div { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 5.5rem; text-indent: -5.5rem; }
+    .at { display: inline-block; width: 5.5rem; text-indent: 0; color: #858585; font-variant-numeric: tabular-nums; user-select: none; }
+    .good { color: #8fd18f; }
+    .bad { color: #ff9b91; }
+    .busy { color: #e8c25a; }
+    .wait { color: #9a9a9a; }
     .with-button { display: flex; gap: 0.5rem; }
     .with-button button { flex: none; }
     .actions { margin-top: 1.25rem; display: flex; gap: 0.5rem; }
@@ -174,6 +200,61 @@ export class AiModelsPage {
   /** Names of the provider's models, once asked for. */
   protected readonly offered = signal<string[]>([]);
   protected readonly message = signal<{ ok: boolean; text: string; details: string[] } | null>(null);
+
+  /** What the last test or listing did, as in a terminal. */
+  protected readonly log = signal<AiLogLine[]>([]);
+  /** Seconds since the running request started; null: none is running. */
+  protected readonly waiting = signal<string | null>(null);
+  protected readonly copied = signal(false);
+  private readonly lines = viewChild<ElementRef<HTMLElement>>('lines');
+
+  constructor() {
+    effect(() => {
+      this.log();
+      const box = this.lines()?.nativeElement;
+      if (box) requestAnimationFrame(() => box.scrollTo(0, box.scrollHeight));
+    });
+  }
+
+  /** Runs a request with the console open; its log replaces the waiting line. */
+  private async watched<T extends { log?: AiLogLine[] }>(what: string, request: Promise<T>): Promise<T> {
+    const started = Date.now();
+    const passed = () => ((Date.now() - started) / 1000).toFixed(1);
+    this.log.set([{ ms: 0, text: what }]);
+    this.waiting.set(passed());
+    const timer = setInterval(() => this.waiting.set(passed()), 100);
+    try {
+      const r = await request;
+      this.log.update((all) => [...all, ...(r.log ?? [])]);
+      return r;
+    } catch (e) {
+      this.log.update((all) => [...all, { ms: Date.now() - started, text: `failed: ${this.text(e)}` }]);
+      throw e;
+    } finally {
+      clearInterval(timer);
+      this.waiting.set(null);
+    }
+  }
+
+  protected at(ms: number): string {
+    return `${(ms / 1000).toFixed(2)} s`;
+  }
+
+  protected tone(text: string): string {
+    if (/^(← 2|answer:)/.test(text)) return 'good';
+    if (/^failed:/.test(text) || /^← [45]/.test(text)) return 'bad';
+    return text.includes('is busy; trying again') ? 'busy' : '';
+  }
+
+  protected async copyLog(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.log().map((l) => `${this.at(l.ms)}  ${l.text}`).join('\n'));
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 1500);
+    } catch {
+      this.message.set({ ok: false, text: 'The browser does not allow copying here; select the text instead.', details: [] });
+    }
+  }
 
   protected add(l: AiModelList): void {
     this.editing.set(null);
@@ -205,6 +286,7 @@ export class AiModelsPage {
   }
 
   protected cancel(): void {
+    this.log.set([]);
     this.form.set(null);
     this.editing.set(null);
   }
@@ -240,7 +322,7 @@ export class AiModelsPage {
     this.message.set(null);
     try {
       const { api, base_url, api_key } = this.input(f);
-      const r = await this.api.availableAiModels({ api, base_url, api_key, id: this.editing()?.id });
+      const r = await this.watched('listing the models', this.api.availableAiModels({ api, base_url, api_key, id: this.editing()?.id }));
       this.offered.set(r.models ?? []);
       if (!r.ok) this.message.set({ ok: false, text: `The models cannot be listed: ${r.error}`, details: [] });
       else if (!r.models?.length) this.message.set({ ok: false, text: 'The provider lists no models.', details: [] });
@@ -257,7 +339,7 @@ export class AiModelsPage {
     this.busy.set('test');
     this.message.set(null);
     try {
-      const r = await this.api.testAiModel({ ...this.input(f), name: f.name.trim() || 'test', id: this.editing()?.id });
+      const r = await this.watched('testing the model', this.api.testAiModel({ ...this.input(f), name: f.name.trim() || 'test', id: this.editing()?.id }));
       this.message.set(
         r.ok
           ? { ok: true, text: `The model answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s.${this.editing() ? '' : ' Now save it.'}`, details: [] }

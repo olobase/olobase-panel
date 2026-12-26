@@ -4,6 +4,7 @@ import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 
 import {
   AiChoice,
+  AiLogLine,
   AiModel,
   AiModelInput,
   AiModelList,
@@ -141,12 +142,12 @@ export class Api {
   }
 
   /** Sends a model one short question; saves nothing. */
-  testAiModel(input: AiModelTest): Promise<{ ok: boolean; ms?: number; error?: string }> {
+  testAiModel(input: AiModelTest): Promise<{ ok: boolean; ms?: number; error?: string; log?: AiLogLine[] }> {
     return this.send('POST', '/admin/ai-models/test', input);
   }
 
   /** The names of the models a provider offers; `name` and `model` are not needed. */
-  availableAiModels(input: Partial<AiModelTest> & Pick<AiModelTest, 'api'>): Promise<{ ok: boolean; models?: string[]; error?: string }> {
+  availableAiModels(input: Partial<AiModelTest> & Pick<AiModelTest, 'api'>): Promise<{ ok: boolean; models?: string[]; error?: string; log?: AiLogLine[] }> {
     return this.send('POST', '/admin/ai-models/available', input);
   }
 

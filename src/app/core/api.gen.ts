@@ -1491,6 +1491,11 @@ export interface components {
         output_tokens: number;
       };
     };
+    AiLogLine: {
+      /** @description Milliseconds since the start. */
+      ms: number;
+      text: string;
+    };
   };
   responses: never;
   parameters: {
@@ -3765,6 +3770,8 @@ export interface operations {
             /** @description How long the answer took. */
             ms?: number;
             error?: string;
+            /** @description What happened, step by step; never the API key. */
+            log: components['schemas']['AiLogLine'][];
           };
         };
       };
@@ -3869,6 +3876,8 @@ export interface operations {
             /** @description Names for `model`. */
             models?: string[];
             error?: string;
+            /** @description What happened, step by step; never the API key. */
+            log: components['schemas']['AiLogLine'][];
           };
         };
       };
