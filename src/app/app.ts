@@ -16,6 +16,9 @@ import { SearchBox } from './shell/search-box';
 export class App {
   protected readonly settings = inject(Settings);
 
+  /** The page brings its own frame: no header and side menu (`data.full`). */
+  protected readonly full = signal(false);
+
   private readonly now = signal(Date.now());
   private readonly api = inject(Api);
   /** Bumped every minute and on every navigation, to look for new sign-ups. */
@@ -69,8 +72,11 @@ export class App {
   constructor() {
     const timer = setInterval(() => this.now.set(Date.now()), 1000);
     const poller = setInterval(() => this.poll.update((n) => n + 1), 60_000);
-    const nav = inject(Router).events.subscribe((e) => {
-      if (e instanceof NavigationEnd) this.poll.update((n) => n + 1);
+    const router = inject(Router);
+    const nav = router.events.subscribe((e) => {
+      if (!(e instanceof NavigationEnd)) return;
+      this.poll.update((n) => n + 1);
+      this.full.set(router.routerState.snapshot.root.firstChild?.data['full'] === true);
     });
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);

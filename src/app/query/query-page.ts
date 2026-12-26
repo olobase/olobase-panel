@@ -1,266 +1,296 @@
-import { Component, computed, inject, resource, signal, viewChild } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Location } from '@angular/common';
+import { Component, DestroyRef, Directive, ElementRef, afterNextRender, computed, inject, resource, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import { Api, ApiError } from '../core/api';
-import { SparqlResults, SparqlTerm, Term } from '../core/models';
+import { Api } from '../core/api';
+import { Settings, effectiveTheme } from '../core/settings';
+import { BuilderSpec, buildQuery, emptySpec, isEmpty } from './builder';
+import { BuilderPanel } from './builder-panel';
 import { Model } from './model';
+import { ResultsView } from './results-view';
 import { SparqlEditor } from './sparql-editor';
+import { QueryTab, QueryWorkspace, SavedQuery } from './workspace';
 
-const EXAMPLES: { title: string; query: string }[] = [
+const EXAMPLES: { title: string; about: string; query: string }[] = [
   {
     title: 'Items with their labels',
+    about: 'Every item and its labels, in all languages.',
     query: 'SELECT ?item ?label WHERE {\n  ?item a ob:Item ;\n        rdfs:label ?label .\n}\nLIMIT 20\n',
   },
   {
     title: 'Properties and their datatypes',
+    about: 'What can be stated, and the kind of value it takes.',
     query: 'SELECT ?property ?label ?datatype WHERE {\n  ?property a ob:Property ;\n            ob:datatype ?datatype .\n  OPTIONAL { ?property rdfs:label ?label }\n}\nORDER BY ?property\n',
   },
   {
     title: 'Statements with their rank',
+    about: 'Goes through the statement nodes, where ranks, qualifiers and references are.',
     query: 'SELECT ?item ?property ?value ?rank WHERE {\n  ?item ?p ?statement .\n  ?statement a ob:Statement ;\n             ob:property ?property ;\n             ob:rank ?rank .\n  OPTIONAL { ?statement ?v ?value . FILTER(STRSTARTS(STR(?v), STR(obv:))) }\n}\nLIMIT 20\n',
   },
   {
     title: 'Count entities by kind',
+    about: 'How many items, properties and schemas there are.',
     query: 'SELECT ?kind (COUNT(?e) AS ?count) WHERE {\n  ?e a ?kind .\n  VALUES ?kind { ob:Item ob:Property ob:Schema }\n}\nGROUP BY ?kind\n',
   },
 ];
 
-interface Cell {
-  text: string;
-  /** Entity ID, for a link to its page. */
-  id?: string;
-  /** Full IRI, as a tooltip. */
-  title?: string;
-  lang?: string;
+type Drawer = '' | 'builder' | 'saved' | 'examples' | 'help';
+
+const SPLIT_KEY = 'olobase-query-split';
+
+/** Puts the cursor in a field as soon as it appears. */
+@Directive({ selector: 'input[obFocus]' })
+export class FocusOnShow {
+  constructor() {
+    const input = inject<ElementRef<HTMLInputElement>>(ElementRef).nativeElement;
+    afterNextRender(() => {
+      input.focus();
+      input.select();
+    });
+  }
 }
 
-/** `/query?q=`: write and run SPARQL queries. */
+/** `/query`: a full-window workbench for SPARQL. `?q=` opens a query in a tab and runs it. */
 @Component({
   selector: 'ob-query-page',
-  imports: [RouterLink, SparqlEditor],
-  template: `
-    <h1>Query</h1>
-    <p class="muted intro">
-      SPARQL 1.1, read-only. The prefixes below need no <code>PREFIX</code> line. After a subject or a predicate, suggestions come from the data, given
-      what the query already says; type <code>obd:</code> or <code>obe:</code> followed by a name to look up
-      properties and entities; hover a name to see what it is; Ctrl+Space shows suggestions,
-      Ctrl+Enter runs the query.
-    </p>
-    <ob-sparql-editor [value]="text()" [prefixes]="prefixes.value()?.prefixes ?? []" [model]="model()" (changed)="text.set($event)" (run)="runQuery()" />
-    <div class="bar">
-      <button type="button" class="primary" (click)="runQuery()" [disabled]="busy() || !text().trim()">
-        {{ busy() ? 'Running…' : 'Run' }}
-      </button>
-      <select aria-label="Examples" (change)="example($any($event.target))">
-        <option value="">Examples…</option>
-        @for (e of examples; track e.title; let i = $index) { <option [value]="i">{{ e.title }}</option> }
-      </select>
-      <span class="spacer"></span>
-      @if (rows().length) {
-        <span class="muted">{{ rows().length }} {{ rows().length === 1 ? 'row' : 'rows' }} · {{ ms() }} ms</span>
-        <button type="button" (click)="download('csv')">CSV</button>
-        <button type="button" (click)="download('json')">JSON</button>
-      }
-    </div>
-
-    @if (error(); as err) { <div class="notice error"><pre>{{ err }}</pre></div> }
-    @if (result(); as r) {
-      @if (r.boolean !== undefined) {
-        <p class="answer">Answer: <strong>{{ r.boolean ? 'yes' : 'no' }}</strong></p>
-      } @else if (rows().length) {
-        <div class="table-wrap">
-          <table class="plain">
-            <thead><tr>@for (v of vars(); track v) { <th>{{ v }}</th> }</tr></thead>
-            <tbody>
-              @for (row of rows(); track $index) {
-                <tr>
-                  @for (v of vars(); track v) {
-                    @let c = cell(row[v]);
-                    <td [title]="c.title ?? ''">
-                      @if (c.id) {
-                        <a [routerLink]="['/entity', c.id]">{{ labelOf(c.id) ?? c.id }}</a>
-                        @if (labelOf(c.id)) { <span class="id"> {{ c.id }}</span> }
-                      } @else {
-                        {{ c.text }}@if (c.lang) { <span class="id"> &#64;{{ c.lang }}</span> }
-                      }
-                    </td>
-                  }
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      } @else {
-        <p class="muted">No results.</p>
-      }
-    }
-
-    <details class="prefixes">
-      <summary>Prefixes</summary>
-      <table class="plain">
-        @for (p of prefixes.value()?.prefixes ?? []; track p.prefix) {
-          <tr><td><code>{{ p.prefix }}:</code></td><td><code>{{ p.iri }}</code></td></tr>
-        }
-      </table>
-    </details>
-  `,
-  styles: `
-    :host {
-      --q-keyword: #7b3fb0; --q-var: #1565c0; --q-string: #2e7d32; --q-iri: #8a5a00; --q-number: #b3261e;
-    }
-    :host-context(:root[data-theme='dark']) {
-      --q-keyword: #c79bf2; --q-var: #82b4f5; --q-string: #8fd18f; --q-iri: #e8c26a; --q-number: #f29b94;
-    }
-    @media (prefers-color-scheme: dark) {
-      :host-context(:root:not([data-theme='light'])) {
-        --q-keyword: #c79bf2; --q-var: #82b4f5; --q-string: #8fd18f; --q-iri: #e8c26a; --q-number: #f29b94;
-      }
-    }
-    .intro { margin-top: 0; }
-    .bar { display: flex; gap: 0.5rem; align-items: center; margin: 0.6rem 0 1rem; flex-wrap: wrap; }
-    .spacer { flex: 1; }
-    .table-wrap { overflow-x: auto; }
-    td .id { color: var(--muted); font-size: 0.82em; }
-    pre { white-space: pre-wrap; margin: 0; font-family: var(--font-mono); font-size: 0.85rem; }
-    .prefixes { margin-top: 1.5rem; }
-    .prefixes summary { cursor: pointer; color: var(--muted); }
-    .answer { font-size: 1.1rem; }
-  `,
+  imports: [RouterLink, SparqlEditor, BuilderPanel, ResultsView, FocusOnShow],
+  templateUrl: './query-page.html',
+  styleUrl: './query-page.css',
+  host: { '(document:keydown)': 'onKey($event)' },
 })
 export class QueryPage {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly settings = inject(Settings);
+  protected readonly work = inject(QueryWorkspace);
   private readonly editor = viewChild.required(SparqlEditor);
+  private readonly panes = viewChild.required<ElementRef<HTMLElement>>('panes');
+  private readonly saveDialog = viewChild.required<ElementRef<HTMLDialogElement>>('saveDialog');
 
-  readonly text = signal('');
-  readonly busy = signal(false);
-  readonly error = signal('');
-  readonly result = signal<SparqlResults | null>(null);
-  readonly ms = signal(0);
-  readonly labels = signal<Record<string, Term>>({});
-  readonly examples = EXAMPLES;
+  protected readonly examples = EXAMPLES;
+  protected readonly mod = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl+';
+  protected readonly tab = this.work.active;
+  protected readonly run = this.work.run;
+  protected readonly drawer = signal<Drawer>('');
+  protected readonly renaming = signal('');
+  protected readonly renamingSaved = signal('');
+  protected readonly savedFilter = signal('');
+  protected readonly toast = signal<{ text: string; undo?: () => void } | null>(null);
+  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The editor's share of the height, in percent, when there are results. */
+  protected readonly split = signal(readSplit());
 
-  readonly prefixes = resource({ loader: () => this.api.sparqlPrefixes() });
-  private readonly modelData = resource({ loader: () => this.api.sparqlModel() });
-  readonly model = computed(() => {
-    const d = this.modelData.value();
-    return d ? new Model(d) : null;
+  protected readonly dark = computed(() => effectiveTheme(this.settings.theme()) === 'dark');
+  protected readonly prefixes = resource({ loader: () => this.api.sparqlPrefixes() });
+  protected readonly prefixList = computed(() => (this.prefixes.hasValue() ? this.prefixes.value().prefixes : []));
+  protected readonly modelData = resource({ loader: () => this.api.sparqlModel() });
+  protected readonly model = computed(() => (this.modelData.hasValue() ? new Model(this.modelData.value()) : null));
+
+  protected readonly hasOutput = computed(() => {
+    const r = this.run();
+    return r.busy || r.stopped || !!r.error || !!r.result;
   });
-  /** Namespace → prefix, longest namespace first. */
-  private readonly namespaces = computed(() =>
-    [...(this.prefixes.value()?.prefixes ?? [])].sort((a, b) => b.iri.length - a.iri.length),
-  );
-  readonly vars = computed(() => this.result()?.head.vars ?? []);
-  readonly rows = computed(() => this.result()?.results?.bindings ?? []);
+  protected readonly spec = computed(() => this.tab()?.spec ?? emptySpec());
+  /** The text is not what the builder wrote: changing the form would replace someone's work. */
+  protected readonly byHand = computed(() => {
+    const t = this.tab();
+    return !!t?.text.trim() && t.text !== t.built;
+  });
+  protected readonly savedShown = computed(() => {
+    const words = this.savedFilter().trim().toLocaleLowerCase();
+    return this.work.saved().filter((s) => !words || `${s.name}\n${s.text}`.toLocaleLowerCase().includes(words));
+  });
 
   constructor() {
-    const q = new URLSearchParams(location.search).get('q');
-    if (q) {
-      this.text.set(q);
-      queueMicrotask(() => this.runQuery());
+    this.work.open();
+    const q = inject(ActivatedRoute).snapshot.queryParamMap.get('q');
+    if (q?.trim()) {
+      this.work.openText(q);
+      void this.work.start(this.tab());
+      // The tab holds the query from here on.
+      void this.router.navigate([], { queryParams: {}, replaceUrl: true });
+    }
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.toastTimer));
+  }
+
+  protected toggle(drawer: Drawer): void {
+    this.drawer.update((d) => (d === drawer ? '' : drawer));
+  }
+
+  protected toggleTheme(): void {
+    this.settings.setTheme(this.dark() ? 'light' : 'dark');
+  }
+
+  protected onKey(e: KeyboardEvent): void {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (!this.saveDialog().nativeElement.open) this.save();
     }
   }
 
-  example(select: HTMLSelectElement): void {
-    const e = EXAMPLES[Number(select.value)];
-    select.value = '';
-    if (e) {
-      this.text.set(e.query);
-      this.editor().set(e.query);
-    }
+  // Tabs
+
+  protected newTab(): void {
+    this.work.add();
+    this.editor().focus();
   }
 
-  async runQuery(): Promise<void> {
-    const query = this.text();
-    if (!query.trim() || this.busy()) return;
-    this.router.navigate([], { queryParams: { q: query }, replaceUrl: true });
-    this.busy.set(true);
-    this.error.set('');
-    const started = performance.now();
+  protected closeTab(t: QueryTab): void {
+    const undo = this.work.close(t.id);
+    if (t.text.trim() && (!t.saved || this.work.changed(t) || !this.work.savedOf(t))) this.say(`Closed “${t.title}”.`, undo);
+  }
+
+  protected tabKey(e: KeyboardEvent, t: QueryTab): void {
+    const tabs = this.work.tabs();
+    const i = tabs.indexOf(t);
+    let to: number;
+    if (e.key === 'ArrowRight') to = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') to = (i + tabs.length - 1) % tabs.length;
+    else if (e.key === 'F2') {
+      e.preventDefault();
+      this.renaming.set(t.id);
+      return;
+    } else if (e.key === 'Delete') {
+      this.closeTab(t);
+      return;
+    } else return;
+    e.preventDefault();
+    this.work.activate(tabs[to].id);
+    document.getElementById(`tab-${tabs[to].id}`)?.focus();
+  }
+
+  protected endRename(t: QueryTab, title: string): void {
+    if (this.renaming() !== t.id) return;
+    this.renaming.set('');
+    this.work.rename(t, title);
+  }
+
+  // Text
+
+  protected edited(text: string): void {
+    const t = this.tab();
+    if (t.text !== text) this.work.patch(t.id, { text });
+  }
+
+  protected build(spec: BuilderSpec): void {
+    const model = this.model();
+    if (!model) return;
+    const text = isEmpty(spec) ? '' : buildQuery(spec, model);
+    this.work.patch(this.tab().id, { spec, text, built: text });
+  }
+
+  protected buildInNewTab(): void {
+    this.work.add();
+  }
+
+  protected openExample(e: { title: string; query: string }): void {
+    this.work.openText(e.query, { title: e.title });
+    this.editor().focus();
+  }
+
+  protected async copyLink(): Promise<void> {
+    const text = this.tab().text;
+    if (!text.trim()) {
+      this.say('The query is empty.');
+      return;
+    }
+    const url = this.router.serializeUrl(this.router.createUrlTree(['/query'], { queryParams: { q: text } }));
+    const link = location.origin + this.location.prepareExternalUrl(url);
     try {
-      const r = await this.api.sparql(query);
-      this.ms.set(Math.round(performance.now() - started));
-      this.result.set(r);
-      await this.loadLabels(r);
-    } catch (e) {
-      this.result.set(null);
-      this.error.set(e instanceof ApiError ? e.message : String(e));
-    } finally {
-      this.busy.set(false);
+      await navigator.clipboard.writeText(link);
+      this.say(link.length > 8000 ? 'Link copied. It is very long; some servers refuse such addresses.' : 'Link copied. Opening it runs the query.');
+    } catch {
+      // No clipboard without https: put the link in the address bar instead.
+      this.location.replaceState(url);
+      this.say('The link is in the address bar now; copy it from there.');
     }
   }
 
-  labelOf(id: string): string | undefined {
-    return this.labels()[id]?.value;
+  // Saving
+
+  protected save(): void {
+    const t = this.tab();
+    if (!t.text.trim()) this.say('The query is empty.');
+    else if (this.work.savedOf(t)) this.saved(this.work.save(t), t.title);
+    else this.saveAs();
   }
 
-  cell(t: SparqlTerm | undefined): Cell {
-    if (!t) return { text: '' };
-    if (t.type === 'uri') {
-      const id = this.entityId(t.value);
-      if (id) return { text: id, id, title: t.value };
-      return { text: this.compact(t.value), title: t.value };
-    }
-    if (t.type === 'bnode') return { text: `_:${t.value}` };
-    return { text: t.value, lang: t['xml:lang'], title: t.datatype ? this.compact(t.datatype) : undefined };
+  protected saveAs(): void {
+    const dialog = this.saveDialog().nativeElement;
+    const input = dialog.querySelector('input')!;
+    input.value = this.tab().title;
+    dialog.showModal();
+    input.select();
   }
 
-  download(format: 'csv' | 'json'): void {
-    const r = this.result();
-    if (!r) return;
-    let body: string;
-    let type: string;
-    if (format === 'json') {
-      body = JSON.stringify(r, null, 2);
-      type = 'application/sparql-results+json';
-    } else {
-      const esc = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-      const lines = [this.vars().map(esc).join(',')];
-      for (const row of this.rows()) lines.push(this.vars().map((v) => esc(row[v]?.value ?? '')).join(','));
-      body = lines.join('\r\n') + '\r\n';
-      type = 'text/csv';
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([body], { type }));
-    a.download = `query-results.${format}`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  protected saveNamed(name: string): void {
+    if (!name.trim()) return;
+    this.saveDialog().nativeElement.close();
+    this.saved(this.work.save(this.tab(), name), name.trim());
   }
 
-  /** `E5` for an entity or property IRI (obe:E5, obd:P1 …). */
-  private entityId(iri: string): string | undefined {
-    for (const p of this.namespaces()) {
-      if (iri.startsWith(p.iri) && /^ob(e|d|p|v|q|r|no|vn|qn|rn)$/.test(p.prefix)) {
-        const local = iri.slice(p.iri.length);
-        return /^[EPS]\d+$/.test(local) ? local : undefined;
-      }
-    }
-    return undefined;
+  private saved(ok: boolean, name: string): void {
+    this.say(ok ? `Saved “${name}” in this browser.` : 'Not saved: the browser refused to store it (storage full or blocked).');
   }
 
-  private compact(iri: string): string {
-    for (const p of this.namespaces()) {
-      if (iri.startsWith(p.iri)) return `${p.prefix}:${iri.slice(p.iri.length)}`;
-    }
-    return iri;
+  protected deleteSaved(s: SavedQuery): void {
+    this.say(`Deleted “${s.name}”.`, this.work.deleteSaved(s));
   }
 
-  private async loadLabels(r: SparqlResults): Promise<void> {
-    const ids = new Set<string>();
-    for (const row of r.results?.bindings ?? []) {
-      for (const t of Object.values(row)) {
-        const id = t.type === 'uri' ? this.entityId(t.value) : undefined;
-        if (id && !(id in this.labels())) ids.add(id);
-      }
+  protected endRenameSaved(s: SavedQuery, name: string): void {
+    if (this.renamingSaved() !== s.id) return;
+    this.renamingSaved.set('');
+    if (name.trim() !== s.name) this.work.renameSaved(s.id, name);
+  }
+
+  protected when(iso: string): string {
+    return new Date(iso).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
+  protected say(text: string, undo?: () => void): void {
+    clearTimeout(this.toastTimer);
+    this.toast.set({ text, undo });
+    this.toastTimer = setTimeout(() => this.toast.set(null), undo ? 10_000 : 4_000);
+  }
+
+  protected undo(): void {
+    this.toast()?.undo?.();
+    this.toast.set(null);
+  }
+
+  // The line between the editor and the results
+
+  protected drag(e: PointerEvent): void {
+    const bar = e.currentTarget as HTMLElement;
+    if (!bar.hasPointerCapture(e.pointerId)) return;
+    const box = this.panes().nativeElement.getBoundingClientRect();
+    this.setSplit(((e.clientY - box.top) / box.height) * 100);
+  }
+
+  protected splitKey(e: KeyboardEvent): void {
+    const step = e.key === 'ArrowUp' ? -5 : e.key === 'ArrowDown' ? 5 : 0;
+    if (!step) return;
+    e.preventDefault();
+    this.setSplit(this.split() + step);
+  }
+
+  private setSplit(percent: number): void {
+    const p = Math.round(Math.min(85, Math.max(15, percent)));
+    this.split.set(p);
+    try {
+      localStorage.setItem(SPLIT_KEY, String(p));
+    } catch {
+      // Only a convenience.
     }
-    const all = [...ids];
-    for (let i = 0; i < all.length; i += 500) {
-      try {
-        const { labels } = await this.api.labels(all.slice(i, i + 500));
-        this.labels.update((l) => ({ ...l, ...labels }));
-      } catch {
-        return; // Labels are a convenience; IDs are shown instead.
-      }
-    }
+  }
+}
+
+function readSplit(): number {
+  try {
+    const p = Number(localStorage.getItem(SPLIT_KEY));
+    return p >= 15 && p <= 85 ? p : 50;
+  } catch {
+    return 50;
   }
 }

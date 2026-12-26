@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 
 import {
   ApiErrorBody,
@@ -85,16 +85,18 @@ export class Api {
 
   /**
    * Runs a read-only SPARQL query. Errors from the query engine (syntax and
-   * the like) come back as `sparql_error` with the engine's message.
+   * the like) come back as `sparql_error` with the engine's message. Aborting
+   * `signal` stops the query; the promise is rejected.
    */
-  async sparql(query: string): Promise<SparqlResults> {
+  async sparql(query: string, signal?: AbortSignal): Promise<SparqlResults> {
+    signal?.throwIfAborted();
     try {
-      return await firstValueFrom(
-        this.http.post<SparqlResults>(this.settings.server() + '/sparql', new HttpParams().set('query', query), {
-          headers: { Accept: 'application/sparql-results+json' },
-          cache: 'no-cache',
-        }),
-      );
+      const answer = this.http.post<SparqlResults>(this.settings.server() + '/sparql', new HttpParams().set('query', query), {
+        headers: { Accept: 'application/sparql-results+json' },
+        cache: 'no-cache',
+      });
+      // Unsubscribing closes the connection, which stops the query.
+      return await firstValueFrom(signal ? answer.pipe(takeUntil(fromEvent(signal, 'abort'))) : answer);
     } catch (e) {
       if (e instanceof HttpErrorResponse && e.error && typeof e.error === 'object' && !e.error.error) {
         const msg = e.error.exception ?? e.error.message ?? JSON.stringify(e.error);

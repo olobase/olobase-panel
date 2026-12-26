@@ -1,0 +1,193 @@
+<header>
+  <a class="brand" routerLink="/" title="Back to the panel">
+    <img src="brand/amblem.svg" alt="" width="26" height="26" />
+    <span>Olobase</span>
+  </a>
+  <h1>Query</h1>
+  <span class="spacer"></span>
+  <a class="back" routerLink="/">Back to the panel</a>
+  <button type="button" class="icon" (click)="toggleTheme()"
+    [title]="dark() ? 'Switch to light theme' : 'Switch to dark theme'"
+    [attr.aria-label]="dark() ? 'Switch to light theme' : 'Switch to dark theme'">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      @if (dark()) { <circle cx="12" cy="12" r="4.5" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /> }
+      @else { <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /> }
+    </svg>
+  </button>
+</header>
+
+<div class="body">
+  <nav class="rail" aria-label="Query tools">
+    @if (run().busy) {
+      <button type="button" class="go stop" (click)="work.stop(tab().id)" title="Stop the query">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1" /></svg>Stop
+      </button>
+    } @else {
+      <button type="button" class="go" (click)="work.start(tab())" [disabled]="!tab().text.trim()" [title]="'Run the query (' + mod + 'Enter)'">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>Run
+      </button>
+    }
+    <button type="button" (click)="toggle('builder')" [class.on]="drawer() === 'builder'" [attr.aria-expanded]="drawer() === 'builder'" title="Build a query from a form">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>Builder
+    </button>
+    <button type="button" (click)="save()" [title]="'Save the query in this browser (' + mod + 'S)'">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10.5l4 4 4-4M5 16v3.5h14V16" /></svg>Save
+    </button>
+    <button type="button" (click)="toggle('saved')" [class.on]="drawer() === 'saved'" [attr.aria-expanded]="drawer() === 'saved'" title="Saved queries">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z" /></svg>Saved
+    </button>
+    <button type="button" (click)="toggle('examples')" [class.on]="drawer() === 'examples'" [attr.aria-expanded]="drawer() === 'examples'" title="Example queries">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0z" /></svg>Examples
+    </button>
+    <button type="button" (click)="copyLink()" title="Copy a link that opens and runs this query">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M10 6H5v13h13v-5" /></svg>Link
+    </button>
+    <button type="button" (click)="toggle('help')" [class.on]="drawer() === 'help'" [attr.aria-expanded]="drawer() === 'help'" title="Shortcuts and prefixes">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.4 2.7c-1 .5-1.4 1.1-1.4 2.1M12 17.3v.2" /><circle cx="12" cy="12" r="9" /></svg>Help
+    </button>
+  </nav>
+
+  @if (drawer(); as d) {
+    <aside [attr.aria-label]="{ builder: 'Query builder', saved: 'Saved queries', examples: 'Examples', help: 'Help' }[d]">
+      <div class="aside-head">
+        <h2>{{ { builder: 'Query builder', saved: 'Saved queries', examples: 'Examples', help: 'Help' }[d] }}</h2>
+        <button type="button" class="icon" (click)="drawer.set('')" aria-label="Close this panel">×</button>
+      </div>
+      @switch (d) {
+        @case ('builder') {
+          @if (modelData.error()) {
+            <div class="notice error">The properties could not be loaded from the server.</div>
+          } @else if (!model()) {
+            <p class="muted">Loading…</p>
+          } @else if (byHand()) {
+            <div class="notice info">
+              @if (tab().spec) { The text was changed by hand after the builder wrote it. } @else { This query was written by hand; the builder cannot read it. }
+            </div>
+            <div class="choices">
+              <button type="button" class="primary" (click)="buildInNewTab()">Build in a new tab</button>
+              @if (tab().spec) { <button type="button" (click)="build(spec())">Go back to the builder’s text</button> }
+            </div>
+          } @else {
+            @for (id of [tab().id]; track id) { <ob-builder-panel [spec]="spec()" [model]="model()!" (changed)="build($event)" /> }
+          }
+        }
+        @case ('saved') {
+          <p class="muted small">Kept in this browser only: clearing its data deletes them. To give a query to someone else, copy its link.</p>
+          @if (work.saved().length > 5) {
+            <input type="search" aria-label="Filter saved queries" placeholder="Filter" [value]="savedFilter()" (input)="savedFilter.set($any($event.target).value)" />
+          }
+          <ul class="list">
+            @for (s of savedShown(); track s.id) {
+              <li [class.current]="tab().saved === s.id">
+                @if (renamingSaved() === s.id) {
+                  <input #name type="text" aria-label="New name" [value]="s.name" obFocus
+                    (keydown.enter)="endRenameSaved(s, name.value)" (keydown.escape)="renamingSaved.set('')" (blur)="endRenameSaved(s, name.value)" />
+                } @else {
+                  <button type="button" class="open" (click)="work.openSaved(s)"><strong>{{ s.name }}</strong><span class="muted">{{ when(s.updated) }}</span></button>
+                  <span class="acts">
+                    <button type="button" (click)="renamingSaved.set(s.id)" [attr.aria-label]="'Rename ' + s.name">Rename</button>
+                    <button type="button" (click)="deleteSaved(s)" [attr.aria-label]="'Delete ' + s.name">Delete</button>
+                  </span>
+                }
+              </li>
+            } @empty {
+              <li class="muted">{{ work.saved().length ? 'No saved query matches.' : 'Nothing saved yet.' }}</li>
+            }
+          </ul>
+          @if (work.savedOf(tab())) { <button type="button" (click)="saveAs()">Save this tab as a new query</button> }
+        }
+        @case ('examples') {
+          <ul class="list">
+            @for (e of examples; track e.title) {
+              <li><button type="button" class="open" (click)="openExample(e)"><strong>{{ e.title }}</strong><span class="muted">{{ e.about }}</span></button></li>
+            }
+          </ul>
+        }
+        @case ('help') {
+          <p>SPARQL 1.1, read-only. The prefixes below need no <code>PREFIX</code> line.</p>
+          <p>
+            After a subject or a predicate, suggestions come from the data, given what the query already says. Type
+            <code>obd:</code> or <code>obe:</code> followed by a name to look up properties and entities. Hover a name to see what it is.
+          </p>
+          <dl>
+            <dt><kbd>{{ mod }}Enter</kbd></dt><dd>Run</dd>
+            <dt><kbd>{{ mod }}S</kbd></dt><dd>Save</dd>
+            <dt><kbd>Ctrl+Space</kbd></dt><dd>Suggestions</dd>
+            <dt><kbd>{{ mod }}F</kbd></dt><dd>Find and replace</dd>
+            <dt><kbd>F2</kbd></dt><dd>Rename the selected tab (or double-click it)</dd>
+          </dl>
+          <h3>Prefixes</h3>
+          <table class="plain">
+            @for (p of prefixList(); track p.prefix) { <tr><td><code>{{ p.prefix }}:</code></td><td><code>{{ p.iri }}</code></td></tr> }
+          </table>
+        }
+      }
+    </aside>
+  }
+
+  <section class="work">
+    <div class="tabbar">
+      <div class="tabstrip" role="tablist" aria-label="Queries">
+        @for (t of work.tabs(); track t.id) {
+          <div class="tab" role="presentation" [class.active]="t.id === tab().id" (auxclick)="$event.button === 1 && closeTab(t)">
+            @if (renaming() === t.id) {
+              <input #title type="text" aria-label="Tab name" [value]="t.title" obFocus
+                (keydown.enter)="endRename(t, title.value)" (keydown.escape)="renaming.set('')" (blur)="endRename(t, title.value)" />
+            } @else {
+              <button type="button" role="tab" [id]="'tab-' + t.id" [attr.aria-selected]="t.id === tab().id" [tabindex]="t.id === tab().id ? 0 : -1"
+                aria-controls="query-panes" [title]="t.title + ' (double-click to rename)'"
+                (click)="work.activate(t.id)" (dblclick)="renaming.set(t.id)" (keydown)="tabKey($event, t)">
+                <span class="title">{{ t.title }}</span>
+                @if (work.runOf(t.id).busy) { <span class="dot busy" title="Running"></span> }
+                @else if (work.changed(t)) { <span class="dot" title="Changed since it was saved"></span> }
+              </button>
+            }
+            <button type="button" class="close" tabindex="-1" (click)="closeTab(t)" [attr.aria-label]="'Close ' + t.title">×</button>
+          </div>
+        }
+      </div>
+      <button type="button" class="icon add" (click)="newTab()" title="New query" aria-label="New query">+</button>
+    </div>
+
+    <div class="panes" id="query-panes" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab().id" #panes>
+      <ob-sparql-editor [style.flex-basis.%]="hasOutput() ? split() : 100" [doc]="tab().id" [value]="tab().text" [prefixes]="prefixList()"
+        [model]="model()" (changed)="edited($event)" (run)="work.start(tab())" />
+      @if (hasOutput()) {
+        <div class="splitter" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of the editor"
+          aria-valuemin="15" aria-valuemax="85" [attr.aria-valuenow]="split()"
+          (pointerdown)="$any($event.currentTarget).setPointerCapture($event.pointerId)" (pointermove)="drag($event)" (keydown)="splitKey($event)"></div>
+        <div class="output" aria-live="polite">
+          @if (run().result; as r) {
+            <ob-results-view [result]="r" [ms]="run().ms" [prefixes]="prefixList()" [name]="tab().title" (closed)="work.clearRun(tab().id)" />
+          } @else if (run().busy) {
+            <p class="message muted">Running…</p>
+          } @else {
+            <div class="message">
+              @if (run().error; as err) { <div class="notice error"><pre>{{ err }}</pre></div> } @else { <p class="muted">Stopped.</p> }
+              <button type="button" (click)="work.clearRun(tab().id)">Close</button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </section>
+</div>
+
+<dialog #saveDialog aria-labelledby="save-title">
+  <form method="dialog" (submit)="$event.preventDefault(); saveNamed(name.value)">
+    <h2 id="save-title">Save query</h2>
+    <label for="save-name">Name</label>
+    <input #name id="save-name" type="text" required autocomplete="off" />
+    <p class="muted small">Saved in this browser.</p>
+    <div class="choices">
+      <button type="submit" class="primary">Save</button>
+      <button type="button" (click)="saveDialog.close()">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast-area" role="status">
+  @if (toast(); as t) {
+    <div class="toast">{{ t.text }} @if (t.undo) { <button type="button" (click)="undo()">Undo</button> }</div>
+  }
+</div>

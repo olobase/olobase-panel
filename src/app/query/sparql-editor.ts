@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, afterNextRender, effect, inject, input, output } from '@angular/core';
+import { Component, ElementRef, OnDestroy, afterNextRender, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
   Completion,
   CompletionContext,
@@ -76,10 +76,10 @@ const highlight = HighlightStyle.define([
 ]);
 
 const theme = EditorView.theme({
-  '&': { fontSize: '0.92rem', background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line-strong)', borderRadius: '6px' },
-  '&.cm-focused': { outline: '2px solid var(--accent)', outlineOffset: '-1px' },
-  '.cm-content': { fontFamily: 'var(--font-mono)', minHeight: '12rem', caretColor: 'var(--ink)' },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)' },
+  '&': { fontSize: '0.92rem', background: 'var(--surface)', color: 'var(--ink)', height: '100%' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-content': { fontFamily: 'var(--font-mono)', caretColor: 'var(--ink)' },
+  '.cm-scroller': { fontFamily: 'var(--font-mono)', overflow: 'auto' },
   '.cm-gutters': { background: 'var(--surface-2)', color: 'var(--muted)', border: 'none', borderRight: '1px solid var(--line)' },
   '.cm-activeLine': { background: 'transparent' },
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { background: 'var(--accent-soft) !important' },
@@ -95,14 +95,20 @@ const theme = EditorView.theme({
 @Component({
   selector: 'ob-sparql-editor',
   template: '',
-  styles: ':host { display: block; }',
+  styles: ':host { display: block; min-height: 0; overflow: hidden; }',
 })
 export class SparqlEditor implements OnDestroy {
   private readonly api = inject(Api);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private view?: EditorView;
 
+  /** The text; a change from outside replaces what the editor shows. */
   readonly value = input('');
+  /** Which document the text belongs to: each keeps its own cursor and undo history. */
+  readonly doc = input('');
+  private shown = '';
+  private readonly states = new Map<string, EditorState>();
+  private readonly ready = signal(false);
   /** Prefixes available without declaring them. */
   readonly prefixes = input<Prefix[]>([]);
   /** Context queries already asked: query → rows. */
@@ -113,59 +119,77 @@ export class SparqlEditor implements OnDestroy {
   readonly changed = output<string>();
   readonly run = output<void>();
 
+  private readonly extensions = [
+    lineNumbers(),
+    history(),
+    bracketMatching(),
+    closeBrackets(),
+    highlightSelectionMatches(),
+    StreamLanguage.define(sparql),
+    syntaxHighlighting(highlight),
+    placeholder('SELECT ?item ?label WHERE { ?item rdfs:label ?label } LIMIT 10'),
+    autocompletion({ override: [(c) => this.complete(c)], activateOnTyping: true }),
+    keymap.of([
+      { key: 'Mod-Enter', run: () => (this.run.emit(), true) },
+      ...closeBracketsKeymap,
+      ...completionKeymap,
+      ...searchKeymap,
+      ...historyKeymap,
+      ...defaultKeymap,
+      indentWithTab,
+    ]),
+    EditorView.lineWrapping,
+    EditorView.contentAttributes.of({ 'aria-label': 'SPARQL query' }),
+    EditorView.updateListener.of((u) => {
+      if (!u.docChanged) return;
+      this.changed.emit(u.state.doc.toString());
+      // A space after a subject or predicate: suggest what the data has there.
+      const typed = u.transactions.some((t) => t.isUserEvent('input.type'));
+      const pos = u.state.selection.main.head;
+      if (typed && u.state.sliceDoc(pos - 1, pos) === ' ' && contextAt(u.state.doc.toString(), pos)) {
+        queueMicrotask(() => startCompletion(u.view));
+      }
+    }),
+    hoverTooltip((view, pos) => this.hover(view, pos), { hoverTime: 350 }),
+    linter((view) => this.lint(view), { delay: 400 }),
+    theme,
+  ];
+
   constructor() {
     effect(() => {
       if (this.model() && this.view) forceLinting(this.view);
     });
+    effect(() => {
+      const id = this.doc();
+      const text = this.value();
+      if (this.ready()) untracked(() => this.show(id, text));
+    });
     afterNextRender(() => {
-      this.view = new EditorView({
-        parent: this.host.nativeElement,
-        state: EditorState.create({
-          doc: this.value(),
-          extensions: [
-            lineNumbers(),
-            history(),
-            bracketMatching(),
-            closeBrackets(),
-            highlightSelectionMatches(),
-            StreamLanguage.define(sparql),
-            syntaxHighlighting(highlight),
-            placeholder('SELECT ?item ?label WHERE { ?item rdfs:label ?label } LIMIT 10'),
-            autocompletion({ override: [(c) => this.complete(c)], activateOnTyping: true }),
-            keymap.of([
-              { key: 'Mod-Enter', run: () => (this.run.emit(), true) },
-              ...closeBracketsKeymap,
-              ...completionKeymap,
-              ...searchKeymap,
-              ...historyKeymap,
-              ...defaultKeymap,
-              indentWithTab,
-            ]),
-            EditorView.lineWrapping,
-            EditorView.contentAttributes.of({ 'aria-label': 'SPARQL query' }),
-            EditorView.updateListener.of((u) => {
-              if (!u.docChanged) return;
-              this.changed.emit(u.state.doc.toString());
-              // A space after a subject or predicate: suggest what the data has there.
-              const typed = u.transactions.some((t) => t.isUserEvent('input.type'));
-              const pos = u.state.selection.main.head;
-              if (typed && u.state.sliceDoc(pos - 1, pos) === ' ' && contextAt(u.state.doc.toString(), pos)) {
-                queueMicrotask(() => startCompletion(u.view));
-              }
-            }),
-            hoverTooltip((view, pos) => this.hover(view, pos), { hoverTime: 350 }),
-            linter((view) => this.lint(view), { delay: 400 }),
-            theme,
-          ],
-        }),
-      });
+      this.shown = this.doc();
+      this.view = new EditorView({ parent: this.host.nativeElement, state: this.state(this.value()) });
+      this.view.focus();
+      this.ready.set(true);
     });
   }
 
-  /** Replaces the text (e.g. an example query). */
-  set(text: string): void {
-    this.view?.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: text } });
+  focus(): void {
     this.view?.focus();
+  }
+
+  private show(id: string, text: string): void {
+    const view = this.view!;
+    if (id !== this.shown) {
+      this.states.set(this.shown, view.state);
+      this.shown = id;
+      const kept = this.states.get(id);
+      view.setState(kept?.doc.toString() === text ? kept : this.state(text));
+    } else if (view.state.doc.toString() !== text) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    }
+  }
+
+  private state(doc: string): EditorState {
+    return EditorState.create({ doc, extensions: this.extensions });
   }
 
   ngOnDestroy(): void {

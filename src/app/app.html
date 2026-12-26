@@ -1,3 +1,4 @@
+@if (!full()) {
 <header class="top">
   <div class="top-inner">
   <a class="brand" routerLink="/">
@@ -37,8 +38,10 @@
   </a>
   </div>
 </header>
+}
 
-<div class="frame">
+<div class="frame" [class.full]="full()">
+  @if (!full()) {
   <nav class="side" aria-label="Main">
     <a routerLink="/" routerLinkActive="current" [routerLinkActiveOptions]="{ exact: true }">Recent changes</a>
     <h2>Browse</h2>
@@ -49,6 +52,7 @@
     <a routerLink="/query" routerLinkActive="current">Query</a>
     <a routerLink="/settings" routerLinkActive="current">Settings</a>
   </nav>
+  }
   <main>
     <router-outlet />
   </main>
