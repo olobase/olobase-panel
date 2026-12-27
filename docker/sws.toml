@@ -1,0 +1,29 @@
+# static-web-server serves the built panel. Everything not needed is off
+# (the defaults): directory listing, metrics, TLS, basic auth, symlinks.
+[general]
+host = "::"
+port = 8080
+root = "/srv/panel"
+log-level = "warn"
+
+# Angular routes (/entity/E1, /items …) get index.html.
+page-fallback = "/srv/panel/index.html"
+
+# Connections that send nothing are closed.
+idle-timeout = 30
+
+compression = true
+security-headers = true
+# Files are kept for long (only answers that found one), except below.
+cache-control-headers = true
+
+[advanced]
+
+# Files without a hash in their name: always ask for a newer version.
+[[advanced.headers]]
+source = "/{config.json,leaflet.css,favicon.*,brand/**}"
+headers = { Cache-Control = "no-cache" }
+
+[[advanced.headers]]
+source = "**/*.html"
+headers = { Cache-Control = "no-cache" }

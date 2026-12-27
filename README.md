@@ -40,7 +40,8 @@ npm run api-types -- http://localhost:8080/openapi.json   # from a running serve
 
 ## Docker
 
-The image builds the panel and serves it with nginx on port 8080. The API
+The image builds the panel and serves it with
+[static-web-server](https://static-web-server.net) on port 8080. The API
 address is given at start and written to `config.json`:
 
 ```sh

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs before nginx starts (nginx image: /docker-entrypoint.d/). Writes the
-# settings of this installation for the panel: the API address, and the map
+# Starts the panel. First writes the settings of this installation to
+# config.json: the API address, and the map
 # tiles of the coordinate picker (OLOBASE_MAP_TILES: a {z}/{x}/{y} URL
 # template, or "off"; OpenStreetMap when unset).
 set -eu
@@ -10,5 +10,6 @@ attribution=${OLOBASE_MAP_ATTRIBUTION:-}
 # JSON string: escape backslashes and quotes.
 json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 printf '{ "server": "%s", "map_tiles": "%s", "map_attribution": "%s" }\n' \
-  "$(json "$url")" "$(json "$tiles")" "$(json "$attribution")" > /usr/share/nginx/html/config.json
+  "$(json "$url")" "$(json "$tiles")" "$(json "$attribution")" > /srv/panel/config.json
 echo "olobase-panel: API at $url"
+exec static-web-server --config-file /etc/sws.toml
