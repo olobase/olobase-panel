@@ -94,6 +94,7 @@ describe('AiHelp', () => {
     expect(ai.provider()?.id).toBe('b');
     expect(ai.model()).toBe('b1');
     expect(ai.keyMissing()).toBe(false);
+    expect(ai.ready()).toBe(true);
     ai.choose('a');
     expect(ai.keyMissing()).toBe(true);
     await ai.write(work.active(), 'x', false);

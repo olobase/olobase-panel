@@ -494,7 +494,7 @@ export interface paths {
     put?: never;
     /**
      * Try your API key
-     * @description Asks the provider's default model one short question with your stored key. Counts as a request.
+     * @description Asks the provider's default model one short question with your stored key; without a default model, asks for the list of models. Counts as a request.
      */
     post: operations['testAiKey'];
     delete?: never;
@@ -1523,7 +1523,7 @@ export interface components {
        */
       api: 'anthropic' | 'openai';
       base_url: string;
-      /** @description The default model: its name at the provider. */
+      /** @description The default model: its name at the provider. Empty: none, people have to choose one; only with `needs_key`. */
       model: string;
       /** @description The models people may choose, the default one always among them; `null`: all the provider offers. */
       models: string[] | null;
@@ -1541,8 +1541,8 @@ export interface components {
       api: 'anthropic' | 'openai';
       /** @description Empty or absent: the address of Anthropic or OpenAI. */
       base_url?: string;
-      /** @description The default model: its name at the provider. */
-      model: string;
+      /** @description The default model: its name at the provider. Empty: none, people have to choose one; only with `needs_key`. */
+      model?: string;
       /** @description The models people may choose, the default one always among them; `null`: all the provider offers. */
       models?: string[] | null;
       /**
@@ -1591,7 +1591,7 @@ export interface components {
       name: string;
       /** @description Everyone needs an API key of their own to use it (`/ai/keys`). */
       needs_key: boolean;
-      /** @description The default model: its name at the provider. */
+      /** @description The default model: its name at the provider. Empty: none, people have to choose one; only with `needs_key`. */
       model: string;
     };
     AiKey: {

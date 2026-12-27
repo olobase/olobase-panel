@@ -105,7 +105,7 @@ export class AiKeys {
     return this.run(k, async () => {
       await this.api.putAiKey(k.base_url, key.trim());
       this.editing.set('');
-      return { ok: true, text: 'Saved. Test it to see whether the provider accepts it.' };
+      return { ok: true, text: 'Saved. Test it to see what the provider says.' };
     });
   }
 
@@ -113,7 +113,7 @@ export class AiKeys {
     return this.run(k, async () => {
       const r = await this.api.testAiKey(k.providers[0].id);
       return r.ok
-        ? { ok: true, text: `It works: ${k.providers[0].name} answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s.` }
+        ? { ok: true, text: `${k.providers[0].name} answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s. Choose a model under “Ask AI” on the Query page.` }
         : { ok: false, text: `It does not work: ${r.error}` };
     });
   }

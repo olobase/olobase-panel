@@ -60,8 +60,8 @@ import { QueryWorkspace } from './workspace';
           </div>
         } @else {
           <div class="model">
-            <span class="muted">Model</span> <code>{{ ai.model() }}</code>
-            <button type="button" [attr.aria-expanded]="models() !== null" (click)="toggleModels()">{{ models() ? 'Close' : 'Change' }}</button>
+            <span class="muted">Model</span> @if (ai.model()) { <code>{{ ai.model() }}</code> } @else { none chosen yet }
+            <button type="button" [class.primary]="!ai.model() && !models()" [attr.aria-expanded]="models() !== null" (click)="toggleModels()">{{ models() ? 'Close' : ai.model() ? 'Change' : 'Choose' }}</button>
           </div>
           @if (models(); as m) {
             @if (m.error) {
@@ -84,10 +84,10 @@ import { QueryWorkspace } from './workspace';
           }
         }
         <div class="choices">
-          <button type="submit" class="primary" [disabled]="help?.busy || ai.keyMissing() || !question().trim()">{{ filled && change() ? 'Change query' : 'Write query' }}</button>
+          <button type="submit" class="primary" [disabled]="help?.busy || !ai.ready() || !question().trim()">{{ filled && change() ? 'Change query' : 'Write query' }}</button>
           @if (filled) {
-            <button type="button" [disabled]="help?.busy || ai.keyMissing()" (click)="ai.explain(tab)" title="Say in plain words what the open query does">Explain</button>
-            <button type="button" [disabled]="help?.busy || ai.keyMissing()" (click)="fix()" title="Correct the open query">Fix</button>
+            <button type="button" [disabled]="help?.busy || !ai.ready()" (click)="ai.explain(tab)" title="Say in plain words what the open query does">Explain</button>
+            <button type="button" [disabled]="help?.busy || !ai.ready()" (click)="fix()" title="Correct the open query">Fix</button>
           }
         </div>
       </form>
@@ -244,7 +244,7 @@ export class AiPanel {
     e?.preventDefault();
     const q = this.question().trim();
     const tab = this.work.active();
-    if (q && !this.ai.current()?.busy && !this.ai.keyMissing()) void this.ai.write(tab, q, this.change() && !!tab.text.trim());
+    if (q && !this.ai.current()?.busy && this.ai.ready()) void this.ai.write(tab, q, this.change() && !!tab.text.trim());
   }
 
   protected fix(): void {

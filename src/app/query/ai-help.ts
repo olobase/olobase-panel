@@ -83,6 +83,8 @@ export class AiHelp {
   });
   /** The provider needs a key that the user has not stored yet. */
   readonly keyMissing = computed(() => this.lacksKey(this.provider()));
+  /** There is a model to ask, and a key if it takes one. */
+  readonly ready = computed(() => !!this.model() && !this.keyMissing());
   /** The user has read, for this server, what is sent to the model. */
   readonly agreed = computed(() => this.agreedWith() === this.settings.server());
   readonly current = computed<Help | undefined>(() => this.helps()[this.work.activeId()]);
