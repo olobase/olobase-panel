@@ -20,6 +20,7 @@ li {
   padding: 0.4rem 0.7rem; cursor: pointer;
 }
 li.active, li:hover { background: var(--accent-soft); }
+li.first-text { border-top: 1px solid var(--line-strong); }
 .label { font-weight: 500; }
 .id { color: var(--muted); font-size: 0.85em; }
 .matched, .desc { grid-column: 1 / -1; color: var(--muted); font-size: 0.85em; }

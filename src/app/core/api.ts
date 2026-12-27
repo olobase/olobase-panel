@@ -77,6 +77,11 @@ export class Api {
     return this.get('/search', { q, lang: this.settings.lang(), ...params });
   }
 
+  /** Texts that complete the last word; empty if the search engine cannot. */
+  complete(q: string, limit: number): Promise<{ completions: { text: string; word: string; count: number }[] }> {
+    return this.get('/search/complete', { q, limit, lang: this.settings.lang() });
+  }
+
   /** One label per ID (at most 500), in the panel's language. */
   labels(ids: string[]): Promise<{ labels: Record<string, Term> }> {
     return this.get('/labels', { ids: ids.join(','), lang: this.settings.lang() });

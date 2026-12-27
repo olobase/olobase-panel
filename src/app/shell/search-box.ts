@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { Api } from '../core/api';
@@ -6,8 +6,8 @@ import { SearchResult } from '../core/models';
 
 /**
  * The search box in the header: suggestions while typing (labels, aliases,
- * IDs, keys), arrow keys to choose, Enter to open; Enter without a choice
- * opens the full results.
+ * IDs, keys) and completed words, arrow keys to choose, Enter to open or to
+ * take the word; Enter without a choice opens the full results.
  */
 @Component({
   selector: 'ob-search-box',
@@ -24,7 +24,7 @@ import { SearchResult } from '../core/models';
         [value]="query()"
         (input)="onInput(input.value)"
         (keydown)="onKey($event)"
-        (focus)="open.set(results().length > 0)"
+        (focus)="open.set(count() > 0)"
         (blur)="close()"
       />
       @if (open()) {
@@ -49,6 +49,19 @@ import { SearchResult } from '../core/models';
               }
             </li>
           }
+          @for (text of texts(); track text; let i = $index) {
+            <li
+              [id]="'ob-s-' + (results().length + i)"
+              role="option"
+              [class.first-text]="i === 0 && results().length > 0"
+              [class.active]="results().length + i === active()"
+              [attr.aria-selected]="results().length + i === active()"
+              (mousedown)="$event.preventDefault(); take(text)"
+            >
+              <span class="label">{{ text }}</span>
+              <span class="id">word</span>
+            </li>
+          }
         </ul>
       }
     </div>
@@ -62,6 +75,8 @@ export class SearchBox {
 
   protected readonly query = signal('');
   protected readonly results = signal<SearchResult[]>([]);
+  protected readonly texts = signal<string[]>([]);
+  protected readonly count = computed(() => this.results().length + this.texts().length);
   protected readonly active = signal(-1);
   protected readonly open = signal(false);
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -71,7 +86,9 @@ export class SearchBox {
     this.query.set(text);
     clearTimeout(this.timer);
     if (!text.trim()) {
+      this.requestNo++; // drop an answer that is still on its way
       this.results.set([]);
+      this.texts.set([]);
       this.open.set(false);
       return;
     }
@@ -81,19 +98,25 @@ export class SearchBox {
   private async suggest(text: string): Promise<void> {
     const no = ++this.requestNo;
     try {
-      const page = await this.api.search(text, { limit: 8 });
+      const [page, words] = await Promise.all([
+        this.api.search(text, { limit: 8 }),
+        this.api.complete(text, 5).catch(() => ({ completions: [] })), // an extra: never in the way
+      ]);
       if (no !== this.requestNo) return; // a newer request is on its way
       this.results.set(page.results);
+      this.texts.set(words.completions.map((c) => c.text));
       this.active.set(-1);
-      this.open.set(page.results.length > 0);
+      this.open.set(this.count() > 0);
     } catch {
+      if (no !== this.requestNo) return;
       this.results.set([]);
+      this.texts.set([]);
       this.open.set(false);
     }
   }
 
   protected onKey(e: KeyboardEvent): void {
-    const n = this.results().length;
+    const n = this.count();
     if (e.key === 'ArrowDown' && n) {
       e.preventDefault();
       this.open.set(true);
@@ -104,8 +127,11 @@ export class SearchBox {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const chosen = this.results()[this.active()];
+      const text = this.texts()[this.active() - this.results().length];
       if (chosen) {
         this.go(chosen);
+      } else if (text) {
+        this.take(text);
       } else if (this.query().trim()) {
         this.router.navigate(['/search'], { queryParams: { q: this.query().trim() } });
         this.reset();
@@ -120,13 +146,23 @@ export class SearchBox {
     this.reset();
   }
 
+  /** Puts a completed text in the box and searches for it. */
+  protected take(text: string): void {
+    this.query.set(text);
+    clearTimeout(this.timer);
+    void this.suggest(text);
+  }
+
   protected close(): void {
     setTimeout(() => this.open.set(false), 100);
   }
 
   private reset(): void {
+    clearTimeout(this.timer);
+    this.requestNo++;
     this.query.set('');
     this.results.set([]);
+    this.texts.set([]);
     this.open.set(false);
     this.input().nativeElement.blur();
   }

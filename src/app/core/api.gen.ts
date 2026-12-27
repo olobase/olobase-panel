@@ -310,6 +310,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/search/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Complete the last word of a text
+     * @description Words of labels and aliases that complete the last, unfinished word of `q`, the most used first. Words before it are taken into account. Only with the QLever search engine; empty with the others.
+     */
+    get: operations['completeSearch'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/validate': {
     parameters: {
       query?: never;
@@ -1274,6 +1294,16 @@ export interface components {
       };
       /** @description Did you mean: a corrected text, only if nothing was found. Searching for it with the same filters finds something. */
       suggestion?: string;
+    };
+    Completions: {
+      completions: {
+        /** @description `q` with its last word completed. */
+        text: string;
+        /** @description The word, in lower case. */
+        word: string;
+        /** @description Entities that have it, together with the words before it. */
+        count: number;
+      }[];
     };
     DiffChange: {
       /** @enum {string} */
@@ -2538,6 +2568,56 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SearchResults'];
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  completeSearch: {
+    parameters: {
+      query: {
+        q: string;
+        /** @description Only this kind. */
+        kind?: components['parameters']['kind'];
+        /**
+         * @description Comma-separated item types.
+         * @example E4,E5
+         */
+        type?: string;
+        /** @description Language of labels, along the fallback chain. */
+        lang?: components['parameters']['lang'];
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Completions'];
         };
       };
       /** @description Error. `code`: `bad_request` */
