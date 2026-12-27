@@ -299,7 +299,7 @@ export interface paths {
     };
     /**
      * Search by label, alias, value, ID or key
-     * @description Best matches first: ID or key; labels and aliases equal to, starting with, containing the text; the same for statement values; typo matches (Meilisearch, OpenSearch) last.
+     * @description Best matches first: ID or key; labels and aliases equal to, starting with, containing the text; the same for statement values; typo matches (OpenSearch) last.
      */
     get: operations['search'];
     put?: never;
@@ -1234,7 +1234,7 @@ export interface components {
       sync_lag: number | null;
       search: {
         /** @enum {string} */
-        engine: 'postgres' | 'meilisearch' | 'opensearch' | 'qlever';
+        engine: 'postgres' | 'opensearch' | 'qlever';
         lag: number | null;
       };
       login: boolean;
