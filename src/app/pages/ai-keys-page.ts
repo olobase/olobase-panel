@@ -1,17 +1,24 @@
 import { Component, inject, resource, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
 import { AiKey } from '../core/models';
 import { Settings } from '../core/settings';
 import { MODEL_PRESETS } from './ai-model-presets';
+import { SettingsTabs } from './settings-tabs';
 
-/** "AI keys" on the profile page: the user's own API keys for the model providers an admin chose. */
+/** `/settings/my-ai-keys`, for everyone who is signed in: the user's own API keys for the model providers an admin chose. */
 @Component({
-  selector: 'ob-ai-keys',
+  selector: 'ob-ai-keys-page',
+  imports: [RouterLink, SettingsTabs],
   template: `
-    @if (list.hasValue() && list.value().keys.length) {
+    <ob-settings-tabs current="my-ai-keys" />
+    @if (!settings.canWrite()) {
+      <p>You are not signed in. <a routerLink="/login" [queryParams]="{ back: '/settings/my-ai-keys' }">Sign in</a></p>
+    } @else if (list.hasValue() && !list.value().keys.length) {
+      <p class="muted">There is nothing to add yet: no AI provider that needs a key is set up on this server. An admin does that.</p>
+    } @else if (list.hasValue()) {
       @let l = list.value();
-      <h2>AI keys</h2>
       <p class="muted">
         “Ask AI” on the Query page uses these providers with your own API key, and the provider bills you, not this
         server. Your key is stored encrypted and is used only for your requests; nobody can see it in Olobase, admins
@@ -56,7 +63,7 @@ import { MODEL_PRESETS } from './ai-model-presets';
         </section>
       }
     } @else if (list.error()) {
-      @if (!old()) { <div class="notice error" role="alert">{{ text(list.error()) }}</div> }
+      <div class="notice error" role="alert">{{ old() ? 'This server does not know personal AI keys yet; update it.' : text(list.error()) }}</div>
     }
   `,
   styles: `
@@ -68,9 +75,9 @@ import { MODEL_PRESETS } from './ai-model-presets';
     .notice { margin-bottom: 0; overflow-wrap: anywhere; }
   `,
 })
-export class AiKeys {
+export class AiKeysPage {
   private readonly api = inject(Api);
-  private readonly settings = inject(Settings);
+  protected readonly settings = inject(Settings);
 
   protected readonly list = resource({
     params: () => this.settings.token() || undefined,
@@ -82,7 +89,7 @@ export class AiKeys {
   protected readonly busy = signal('');
   protected readonly message = signal<{ at: string; ok: boolean; text: string } | null>(null);
 
-  /** A server from before personal keys has nothing to show. */
+  /** A server from before personal keys. */
   protected old(): boolean {
     const e = this.list.error();
     return e instanceof ApiError && e.status === 404;

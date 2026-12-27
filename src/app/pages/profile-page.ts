@@ -6,17 +6,16 @@ import { Api, ApiError } from '../core/api';
 import { formatDateTime } from '../core/format';
 import { Oidc } from '../core/oidc';
 import { Settings } from '../core/settings';
-import { AiKeys } from './ai-keys';
 
 /** The user name and id of the built-in admin account. */
 const ADMIN = 'admin';
 /** The server's shortest admin password. */
 const MIN_PASSWORD = 12;
 
-/** `/profile`: who is signed in, and their API keys for language models; the built-in admin changes the password here. */
+/** `/profile`: who is signed in; the built-in admin changes the password here. */
 @Component({
   selector: 'ob-profile-page',
-  imports: [FormsModule, RouterLink, AiKeys],
+  imports: [FormsModule, RouterLink],
   template: `
     <h1>Profile</h1>
     @if (!settings.canWrite()) {
@@ -60,8 +59,6 @@ const MIN_PASSWORD = 12;
         } @else {
           <p class="muted">Your name and password are managed by your sign-in provider, not by Olobase.</p>
         }
-
-        <ob-ai-keys />
       }
     }
   `,

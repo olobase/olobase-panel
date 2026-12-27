@@ -39,8 +39,8 @@ interface Form {
     } @else {
       <p class="muted">
         Outside providers of language models, such as Anthropic or Google, for help on the Query page. You choose the
-        providers. Everyone adds an API key of their own in their <a routerLink="/profile">profile</a>, you too, and
-        chooses a model there; the provider bills the owner of the key.
+        providers. Everyone, you too, adds an API key of their own under
+        <a routerLink="/settings/my-ai-keys">My AI keys</a> and chooses a model on the Query page; the provider bills the owner of the key.
       </p>
     }
 
@@ -336,7 +336,7 @@ export class AiSettingsPage {
       const saved = old ? await this.api.updateAiProvider(old.id, this.input(f)) : await this.api.createAiProvider(this.input(f));
       this.cancel();
       this.list.reload();
-      const own = saved.needs_key ? ' Everyone now adds their own API key in their profile, you too.' : '';
+      const own = saved.needs_key ? ' Everyone now adds their own API key under My AI keys, you too.' : '';
       this.message.set({ ok: true, text: `Saved ${saved.name}.${own}`, details: [] });
     } catch (e) {
       this.fail(e);

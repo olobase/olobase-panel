@@ -56,7 +56,7 @@ import { QueryWorkspace } from './workspace';
         @if (ai.keyMissing()) {
           <div class="notice info">
             {{ ai.provider()?.name }} needs an API key of your own.
-            <a routerLink="/profile">Add it in your profile</a>
+            <a routerLink="/settings/my-ai-keys">Add it in Settings</a>
           </div>
         } @else {
           <div class="model">

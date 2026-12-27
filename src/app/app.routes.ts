@@ -26,6 +26,7 @@ export const routes: Routes = [
   { path: 'auth/callback', component: AuthCallbackPage, title: 'Signing in · Olobase' },
   { path: 'settings/members', component: MembersPage, title: 'Members · Olobase' },
   { path: 'settings/api-keys', component: ApiKeysPage, title: 'API keys · Olobase' },
+  { path: 'settings/my-ai-keys', loadComponent: () => import('./pages/ai-keys-page').then((m) => m.AiKeysPage), title: 'My AI keys · Olobase' },
   { path: 'settings/ai-providers', loadComponent: () => import('./pages/ai-settings-page').then((m) => m.AiSettingsPage), title: 'AI providers · Olobase', data: { own: false } },
   { path: 'settings/ai-models', loadComponent: () => import('./pages/ai-settings-page').then((m) => m.AiSettingsPage), title: 'AI models · Olobase', data: { own: true } },
   { path: 'settings/sign-in-providers', component: OidcProvidersPage, title: 'Sign-in providers · Olobase' },
