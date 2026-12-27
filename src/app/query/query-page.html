@@ -27,7 +27,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>Run
       </button>
     }
-    @if (ai.models().length) {
+    @if (ai.providers().length) {
       <button type="button" (click)="toggle('ai')" [class.on]="drawer() === 'ai'" [attr.aria-expanded]="drawer() === 'ai'" title="Let a language model write, correct or explain a query">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.5l1.7 4.8 4.8 1.7-4.8 1.7L11 17.5l-1.7-4.8L4.5 11l4.8-1.7zM18.5 15.5v5M16 18h5" /></svg>Ask AI
       </button>
@@ -171,7 +171,7 @@
             <div class="message">
               @if (run().error; as err) { <div class="notice error"><pre>{{ err }}</pre></div> } @else { <p class="muted">Stopped.</p> }
               <div class="choices">
-                @if (run().error && ai.models().length) {
+                @if (run().error && ai.providers().length) {
                   <button type="button" class="primary" [disabled]="ai.current()?.busy" (click)="fixWithAi(run().error)">Fix with AI</button>
                 }
                 <button type="button" (click)="work.clearRun(tab().id)">Close</button>

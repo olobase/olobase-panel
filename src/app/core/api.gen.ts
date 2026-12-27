@@ -419,15 +419,37 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/ai/models': {
+  '/ai/providers': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Language models to choose from */
-    get: operations['aiModels'];
+    /** Model providers to choose from */
+    get: operations['aiProviders'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/ai/providers/{id}/models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * Models of a provider
+     * @description What you may choose there: the models the admin listed, or else those the provider offers for your own API key. Some may not be made for text.
+     */
+    get: operations['aiProviderModels'];
     put?: never;
     post?: never;
     delete?: never;
@@ -445,7 +467,7 @@ export interface paths {
     };
     /**
      * Your API keys for language models
-     * @description The addresses of the models that need a key, and whether you stored one.
+     * @description The addresses of the providers that need a key, and whether you stored one.
      */
     get: operations['aiKeys'];
     /**
@@ -472,7 +494,7 @@ export interface paths {
     put?: never;
     /**
      * Try your API key
-     * @description Asks the model one short question with your stored key. Counts as a request.
+     * @description Asks the provider's default model one short question with your stored key. Counts as a request.
      */
     post: operations['testAiKey'];
     delete?: never;
@@ -746,25 +768,25 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/admin/ai-models': {
+  '/admin/ai-providers': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** List language models */
-    get: operations['listAiModels'];
+    /** List model providers */
+    get: operations['listAiProviders'];
     put?: never;
-    /** Add a language model */
-    post: operations['createAiModel'];
+    /** Add a model provider */
+    post: operations['createAiProvider'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/admin/ai-models/test': {
+  '/admin/ai-providers/test': {
     parameters: {
       query?: never;
       header?: never;
@@ -774,17 +796,17 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Try a language model without saving
+     * Try a model provider without saving
      * @description With `Accept: application/x-ndjson` the answer is a stream: each line of the log as soon as it is written, then the result (without `log`) as the last line. A slow model can take minutes.
      */
-    post: operations['testAiModel'];
+    post: operations['testAiProvider'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/admin/ai-models/available': {
+  '/admin/ai-providers/available': {
     parameters: {
       query?: never;
       header?: never;
@@ -804,7 +826,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/admin/ai-models/{id}': {
+  '/admin/ai-providers/{id}': {
     parameters: {
       query?: never;
       header?: never;
@@ -814,11 +836,11 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Replace a language model */
-    put: operations['updateAiModel'];
+    /** Replace a model provider */
+    put: operations['updateAiProvider'];
     post?: never;
-    /** Remove a language model */
-    delete: operations['deleteAiModel'];
+    /** Remove a model provider */
+    delete: operations['deleteAiProvider'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1491,7 +1513,7 @@ export interface components {
       current_rev: number;
       conflicts: components['schemas']['Conflict'][];
     };
-    AiModel: {
+    AiProvider: {
       /** Format: uuid */
       id: string;
       name: string;
@@ -1501,14 +1523,16 @@ export interface components {
        */
       api: 'anthropic' | 'openai';
       base_url: string;
-      /** @description The model's name at the provider. */
+      /** @description The default model: its name at the provider. */
       model: string;
+      /** @description The models people may choose, the default one always among them; `null`: all the provider offers. */
+      models: string[] | null;
       /** @description Everyone needs an API key of their own to use it (`/ai/keys`). */
       needs_key: boolean;
       enabled: boolean;
       is_default: boolean;
     };
-    AiModelInput: {
+    AiProviderInput: {
       name: string;
       /**
        * @description `anthropic`: Messages API. `openai`: Chat Completions, also offered by most other providers and local servers.
@@ -1517,7 +1541,10 @@ export interface components {
       api: 'anthropic' | 'openai';
       /** @description Empty or absent: the address of Anthropic or OpenAI. */
       base_url?: string;
+      /** @description The default model: its name at the provider. */
       model: string;
+      /** @description The models people may choose, the default one always among them; `null`: all the provider offers. */
+      models?: string[] | null;
       /**
        * @description Everyone needs an API key of their own to use it (`/ai/keys`).
        * @default true
@@ -1528,7 +1555,7 @@ export interface components {
       /** @default false */
       is_default?: boolean;
     };
-    AiModelTest: {
+    AiProviderTest: {
       name: string;
       /**
        * @description `anthropic`: Messages API. `openai`: Chat Completions, also offered by most other providers and local servers.
@@ -1537,7 +1564,10 @@ export interface components {
       api: 'anthropic' | 'openai';
       /** @description Empty or absent: the address of Anthropic or OpenAI. */
       base_url?: string;
+      /** @description The default model: its name at the provider. */
       model: string;
+      /** @description The models people may choose, the default one always among them; `null`: all the provider offers. */
+      models?: string[] | null;
       /** @description For this request only; not stored. Absent: your own key for this address, if you have one. */
       api_key?: string;
       /**
@@ -1550,8 +1580,8 @@ export interface components {
       /** @default false */
       is_default?: boolean;
     };
-    AiModelList: {
-      models: components['schemas']['AiModel'][];
+    AiProviderList: {
+      providers: components['schemas']['AiProvider'][];
       /** @description Whether the server can store the users' API keys (`OLOBASE_SECRET_KEY`). */
       secrets: boolean;
     };
@@ -1561,12 +1591,14 @@ export interface components {
       name: string;
       /** @description Everyone needs an API key of their own to use it (`/ai/keys`). */
       needs_key: boolean;
+      /** @description The default model: its name at the provider. */
+      model: string;
     };
     AiKey: {
       /** @description Where the key is sent, and nowhere else. */
       base_url: string;
-      /** @description The models there; empty: none uses this address any more. */
-      models: {
+      /** @description The model providers at this address; empty: none any more. */
+      providers: {
         /** Format: uuid */
         id: string;
         name: string;
@@ -1589,8 +1621,10 @@ export interface components {
       lang?: components['schemas']['LangTag'];
       /**
        * Format: uuid
-       * @description Absent: the default model.
+       * @description From `GET /ai/providers`. Absent: the default provider.
        */
+      provider?: string;
+      /** @description From `GET /ai/providers/{id}/models`. Absent: the provider's default model. */
       model?: string;
     };
     SparqlHelp: {
@@ -1602,11 +1636,12 @@ export interface components {
         ok: boolean;
         error?: string;
       } | null;
-      model: {
+      provider: {
         /** Format: uuid */
         id: string;
         name: string;
       };
+      model: string;
       usage: {
         input_tokens: number;
         output_tokens: number;
@@ -2941,7 +2976,7 @@ export interface operations {
       };
     };
   };
-  aiModels: {
+  aiProviders: {
     parameters: {
       query?: never;
       header?: never;
@@ -2957,8 +2992,69 @@ export interface operations {
         };
         content: {
           'application/json': {
-            models: components['schemas']['AiChoice'][];
+            providers: components['schemas']['AiChoice'][];
           };
+        };
+      };
+    };
+  };
+  aiProviderModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            models: string[];
+            default: string;
+          };
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `ai_key_required`, `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `model_error` */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
         };
       };
     };
@@ -3153,7 +3249,7 @@ export interface operations {
       content: {
         'application/json': {
           /** Format: uuid */
-          model: string;
+          provider: string;
         };
       };
     };
@@ -4148,7 +4244,7 @@ export interface operations {
       };
     };
   };
-  listAiModels: {
+  listAiProviders: {
     parameters: {
       query?: never;
       header?: never;
@@ -4163,7 +4259,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['AiModelList'];
+          'application/json': components['schemas']['AiProviderList'];
         };
       };
       /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
@@ -4186,7 +4282,7 @@ export interface operations {
       };
     };
   };
-  createAiModel: {
+  createAiProvider: {
     parameters: {
       query?: never;
       header?: never;
@@ -4195,7 +4291,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['AiModelInput'];
+        'application/json': components['schemas']['AiProviderInput'];
       };
     };
     responses: {
@@ -4205,7 +4301,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['AiModel'];
+          'application/json': components['schemas']['AiProvider'];
         };
       };
       /** @description Error. `code`: `bad_request` */
@@ -4246,7 +4342,7 @@ export interface operations {
       };
     };
   };
-  testAiModel: {
+  testAiProvider: {
     parameters: {
       query?: never;
       header?: never;
@@ -4255,7 +4351,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['AiModelTest'];
+        'application/json': components['schemas']['AiProviderTest'];
       };
     };
     responses: {
@@ -4339,7 +4435,10 @@ export interface operations {
           api: 'anthropic' | 'openai';
           /** @description Empty or absent: the address of Anthropic or OpenAI. */
           base_url?: string;
+          /** @description The default model: its name at the provider. */
           model?: string;
+          /** @description The models people may choose, the default one always among them; `null`: all the provider offers. */
+          models?: string[] | null;
           /** @description For this request only; not stored. Absent: your own key for this address, if you have one. */
           api_key?: string;
           /**
@@ -4409,7 +4508,7 @@ export interface operations {
       };
     };
   };
-  updateAiModel: {
+  updateAiProvider: {
     parameters: {
       query?: never;
       header?: never;
@@ -4420,7 +4519,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['AiModelInput'];
+        'application/json': components['schemas']['AiProviderInput'];
       };
     };
     responses: {
@@ -4430,7 +4529,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['AiModel'];
+          'application/json': components['schemas']['AiProvider'];
         };
       };
       /** @description Error. `code`: `bad_request` */
@@ -4480,7 +4579,7 @@ export interface operations {
       };
     };
   };
-  deleteAiModel: {
+  deleteAiProvider: {
     parameters: {
       query?: never;
       header?: never;

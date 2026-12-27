@@ -6,10 +6,10 @@ import {
   AiChoice,
   AiKey,
   AiLogLine,
-  AiModel,
-  AiModelInput,
-  AiModelList,
-  AiModelTest,
+  AiProvider,
+  AiProviderInput,
+  AiProviderList,
+  AiProviderTest,
   ApiErrorBody,
   ApiKey,
   Member,
@@ -120,9 +120,14 @@ export class Api {
     }
   }
 
-  /** The language models that help with SPARQL, the default first; empty: none. */
-  aiModels(): Promise<{ models: AiChoice[] }> {
-    return this.get('/ai/models');
+  /** Whose language models help with SPARQL, the default first; empty: nobody's. */
+  aiProviders(): Promise<{ providers: AiChoice[] }> {
+    return this.get('/ai/providers');
+  }
+
+  /** The models the user may choose at a provider, asked for with their own key. */
+  aiProviderModels(id: string): Promise<{ models: string[]; default: string }> {
+    return this.request('GET', `/ai/providers/${encodeURIComponent(id)}/models`, undefined, {}, this.settings.token());
   }
 
   /** Where the user needs an API key of their own, and whether they stored one. */
@@ -138,9 +143,9 @@ export class Api {
     return this.send('DELETE', '/ai/keys', undefined, { base_url: baseUrl });
   }
 
-  /** Asks a model one short question with the user's stored key. */
-  testAiKey(model: string): Promise<{ ok: boolean; ms?: number; error?: string }> {
-    return this.send('POST', '/ai/keys/test', { model });
+  /** Asks a provider's default model one short question with the user's stored key. */
+  testAiKey(provider: string): Promise<{ ok: boolean; ms?: number; error?: string }> {
+    return this.send('POST', '/ai/keys/test', { provider });
   }
 
   /** Writes, corrects or explains a query; may take minutes. Aborting `signal` stops it. */
@@ -148,28 +153,28 @@ export class Api {
     return this.request('POST', '/ai/sparql', body, {}, undefined, signal);
   }
 
-  /** The language models with their settings (admins only). */
-  adminAiModels(): Promise<AiModelList> {
-    return this.request('GET', '/admin/ai-models', undefined, {}, this.settings.token());
+  /** The model providers with their settings (admins only). */
+  adminAiProviders(): Promise<AiProviderList> {
+    return this.request('GET', '/admin/ai-providers', undefined, {}, this.settings.token());
   }
 
-  createAiModel(input: AiModelInput): Promise<AiModel> {
-    return this.send('POST', '/admin/ai-models', input);
+  createAiProvider(input: AiProviderInput): Promise<AiProvider> {
+    return this.send('POST', '/admin/ai-providers', input);
   }
 
-  updateAiModel(id: string, input: AiModelInput): Promise<AiModel> {
-    return this.send('PUT', `/admin/ai-models/${encodeURIComponent(id)}`, input);
+  updateAiProvider(id: string, input: AiProviderInput): Promise<AiProvider> {
+    return this.send('PUT', `/admin/ai-providers/${encodeURIComponent(id)}`, input);
   }
 
-  deleteAiModel(id: string): Promise<void> {
-    return this.send('DELETE', `/admin/ai-models/${encodeURIComponent(id)}`);
+  deleteAiProvider(id: string): Promise<void> {
+    return this.send('DELETE', `/admin/ai-providers/${encodeURIComponent(id)}`);
   }
 
   /**
    * Sends a model one short question; saves nothing. `onLine` gets each line
    * of the log when the server writes it; aborting stops the question too.
    */
-  async testAiModel(input: AiModelTest, onLine: (line: AiLogLine) => void, signal: AbortSignal): Promise<{ ok: boolean; ms?: number; error?: string }> {
+  async testAiProvider(input: AiProviderTest, onLine: (line: AiLogLine) => void, signal: AbortSignal): Promise<{ ok: boolean; ms?: number; error?: string }> {
     type Line = AiLogLine | { ok: boolean };
     let result: { ok: boolean } | undefined;
     let read = 0;
@@ -184,7 +189,7 @@ export class Api {
       read = Math.max(read, end);
     };
     try {
-      const events = this.http.post(this.settings.server() + '/admin/ai-models/test', input, {
+      const events = this.http.post(this.settings.server() + '/admin/ai-providers/test', input, {
         headers: { Authorization: `Bearer ${this.settings.token()}`, Accept: 'application/x-ndjson' },
         responseType: 'text',
         observe: 'events',
@@ -208,8 +213,8 @@ export class Api {
   }
 
   /** The names of the models a provider offers; `name` and `model` are not needed. */
-  availableAiModels(input: Partial<AiModelTest> & Pick<AiModelTest, 'api'>): Promise<{ ok: boolean; models?: string[]; error?: string; log?: AiLogLine[] }> {
-    return this.send('POST', '/admin/ai-models/available', input);
+  availableAiModels(input: Partial<AiProviderTest> & Pick<AiProviderTest, 'api'>): Promise<{ ok: boolean; models?: string[]; error?: string; log?: AiLogLine[] }> {
+    return this.send('POST', '/admin/ai-providers/available', input);
   }
 
   recentChanges(params: { kind?: EntityKind; before?: number; limit?: number } = {}): Promise<ChangesPage> {

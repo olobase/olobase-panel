@@ -66,14 +66,14 @@ export type ApiKey = Schemas['ApiToken'];
 /** Someone who signed in through a provider (`/admin/members`). */
 export type Member = Schemas['Member'];
 
-/** A language model as the admin manages it (`/admin/ai-models`). */
-export type AiModel = Schemas['AiModel'];
-export type AiModelInput = Schemas['AiModelInput'];
-export type AiModelTest = Schemas['AiModelTest'];
-export type AiModelList = Schemas['AiModelList'];
+/** A model provider, or a server with models of one's own, as the admin manages it (`/admin/ai-providers`). */
+export type AiProvider = Schemas['AiProvider'];
+export type AiProviderInput = Schemas['AiProviderInput'];
+export type AiProviderTest = Schemas['AiProviderTest'];
+export type AiProviderList = Schemas['AiProviderList'];
 /** One step of trying a model out. */
 export type AiLogLine = Schemas['AiLogLine'];
-/** A language model to choose from (`GET /ai/models`). */
+/** A model provider to choose from (`GET /ai/providers`). */
 export type AiChoice = Schemas['AiChoice'];
 /** An address that takes an API key of the user's own (`/ai/keys`); never the key. */
 export type AiKey = Schemas['AiKey'];

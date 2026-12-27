@@ -17,7 +17,8 @@ export interface Help {
 }
 
 const AGREED_KEY = 'olobase-ai-agreed';
-const MODEL_KEY = 'olobase-ai-model';
+const PROVIDER_KEY = 'olobase-ai-provider';
+const MODELS_KEY = 'olobase-ai-models';
 
 function remembered(key: string): string {
   try {
@@ -35,9 +36,18 @@ function remember(key: string, value: string): void {
   }
 }
 
+/** The model picked at each provider, by provider ID. */
+function rememberedModels(): Record<string, string> {
+  try {
+    return JSON.parse(remembered(MODELS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
 /**
- * Help from a language model that the server's admin chose, with the user's
- * own API key where the model needs one. One request
+ * Help from a language model of a provider that the server's admin chose,
+ * with the user's own API key where one is needed. One request
  * per tab at a time; the answer stays with its tab while others are used.
  */
 @Injectable({ providedIn: 'root' })
@@ -48,11 +58,12 @@ export class AiHelp {
   private readonly aborts = new Map<string, AbortController>();
   private readonly helps = signal<Record<string, Help>>({});
   private readonly agreedWith = signal(remembered(AGREED_KEY));
-  private readonly chosen = signal(remembered(MODEL_KEY));
+  private readonly chosen = signal(remembered(PROVIDER_KEY));
+  private readonly picked = signal(rememberedModels());
 
   private readonly list = resource({
     params: () => this.settings.server(),
-    loader: () => this.api.aiModels(),
+    loader: () => this.api.aiProviders(),
   });
   /** The user's own API keys; the answer never holds the keys themselves. */
   private readonly keys = resource({
@@ -60,13 +71,18 @@ export class AiHelp {
     loader: () => this.api.aiKeys(),
   });
   /** The default first; empty also when the server is too old to know. */
-  readonly models = computed<AiChoice[]>(() => (this.list.hasValue() ? this.list.value().models : []));
-  /** The chosen model; else the first one that works for this user right away. */
-  readonly model = computed(
-    () => this.models().find((m) => m.id === this.chosen()) ?? this.models().find((m) => !this.lacksKey(m)) ?? this.models()[0],
+  readonly providers = computed<AiChoice[]>(() => (this.list.hasValue() ? this.list.value().providers : []));
+  /** The chosen provider; else the first one that works for this user right away. */
+  readonly provider = computed(
+    () => this.providers().find((p) => p.id === this.chosen()) ?? this.providers().find((p) => !this.lacksKey(p)) ?? this.providers()[0],
   );
-  /** The model needs a key that the user has not stored yet. */
-  readonly keyMissing = computed(() => this.lacksKey(this.model()));
+  /** The model picked there, or the provider's default one. */
+  readonly model = computed(() => {
+    const p = this.provider();
+    return p ? (this.picked()[p.id] ?? p.model) : '';
+  });
+  /** The provider needs a key that the user has not stored yet. */
+  readonly keyMissing = computed(() => this.lacksKey(this.provider()));
   /** The user has read, for this server, what is sent to the model. */
   readonly agreed = computed(() => this.agreedWith() === this.settings.server());
   readonly current = computed<Help | undefined>(() => this.helps()[this.work.activeId()]);
@@ -76,10 +92,10 @@ export class AiHelp {
     this.keys.reload();
   }
 
-  private lacksKey(m: AiChoice | undefined): boolean {
+  private lacksKey(p: AiChoice | undefined): boolean {
     // Not known (yet): the server will say.
-    if (!m?.needs_key || !this.keys.hasValue()) return false;
-    const has = (k: AiKey) => k.has_key && k.models.some((x) => x.id === m.id);
+    if (!p?.needs_key || !this.keys.hasValue()) return false;
+    const has = (k: AiKey) => k.has_key && k.providers.some((x) => x.id === p.id);
     return !this.keys.value().keys.some(has);
   }
 
@@ -90,7 +106,22 @@ export class AiHelp {
 
   choose(id: string): void {
     this.chosen.set(id);
-    remember(MODEL_KEY, id);
+    remember(PROVIDER_KEY, id);
+  }
+
+  /** The models to choose from at the current provider. */
+  async offered(): Promise<string[]> {
+    const p = this.provider();
+    return p ? (await this.api.aiProviderModels(p.id)).models : [];
+  }
+
+  /** Remembers the model for the current provider; its default one stays unnamed, so that it follows the admin's. */
+  pick(model: string): void {
+    const p = this.provider();
+    if (!p) return;
+    const { [p.id]: _, ...rest } = this.picked();
+    this.picked.set(model === p.model ? rest : { ...rest, [p.id]: model });
+    remember(MODELS_KEY, JSON.stringify(this.picked()));
   }
 
   of(tabId: string): Help | undefined {
@@ -144,7 +175,7 @@ export class AiHelp {
     const start: Help = { busy: true, task: request.task, question: request.question ?? '', error: '', answer: null, query: 'none' };
     this.helps.update((all) => ({ ...all, [tabId]: start }));
     try {
-      const body = { ...request, lang: this.settings.lang(), model: this.model()?.id };
+      const body = { ...request, lang: this.settings.lang(), provider: this.provider()?.id, model: this.model() || undefined };
       const answer = await this.api.aiSparql(body, abort.signal);
       this.patch(tabId, { busy: false, answer, query: answer.query ? 'shown' : 'none' });
       // Nothing of the user's is replaced: no need to ask.

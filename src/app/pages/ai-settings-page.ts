@@ -1,49 +1,64 @@
-import { Component, ElementRef, effect, inject, resource, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, resource, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
-import { AiLogLine, AiModel, AiModelInput, AiModelList, AiModelTest } from '../core/models';
+import { AiLogLine, AiProvider, AiProviderInput, AiProviderList, AiProviderTest } from '../core/models';
 import { Settings } from '../core/settings';
 import { MODEL_PRESETS, ModelPreset } from './ai-model-presets';
 import { SettingsTabs } from './settings-tabs';
 
 interface Form {
   name: string;
-  api: AiModelInput['api'];
+  api: AiProviderInput['api'];
   base_url: string;
   model: string;
   enabled: boolean;
   is_default: boolean;
-  needs_key: boolean;
-  /** The admin's own; never part of the model. */
+  /** Whether people may choose every model there, or only those in `models`. */
+  all: boolean;
+  /** One name per line. */
+  models: string;
+  /** Only for trying out; never stored. */
   key: string;
 }
 
-/** `/settings/ai-models`: the language models that help with SPARQL (admins only). */
+/**
+ * Who helps with SPARQL (admins only), on two pages: `/settings/ai-providers`,
+ * outside providers that everyone uses with their own key, and
+ * `/settings/ai-models`, models that the installation runs itself (`own`).
+ */
 @Component({
-  selector: 'ob-ai-models-page',
-  imports: [FormsModule, SettingsTabs],
+  selector: 'ob-ai-settings-page',
+  imports: [FormsModule, RouterLink, SettingsTabs],
   template: `
-    <ob-settings-tabs current="ai" />
-    <p class="muted">
-      A language model helps people on the Query page: it writes a query from a question, corrects it, or explains
-      it. You choose the provider and the model; everyone uses it with an API key of their own, which they add on their
-      profile page. Without a model the Query page works as before.
-    </p>
+    <ob-settings-tabs [current]="own() ? 'ai-models' : 'ai-providers'" />
+    @if (own()) {
+      <p class="muted">
+        Models that you run yourself, for example with Ollama. Everyone who is signed in can use them for help on the
+        Query page, without an API key; they use your computing time, so you choose the models.
+      </p>
+    } @else {
+      <p class="muted">
+        Outside providers of language models, such as Anthropic or Google, for help on the Query page. You choose the
+        providers. Everyone adds an API key of their own in their <a routerLink="/profile">profile</a>, you too, and
+        chooses a model there; the provider bills the owner of the key.
+      </p>
+    }
 
     @if (list.error(); as e) {
       <div class="notice error" role="alert">{{ text(e) }}</div>
     } @else if (list.value(); as l) {
-      @if (l.models.length) {
+      @if (rows().length) {
         <table class="plain">
-          <thead><tr><th>Name</th><th>Model</th><th>Address</th><th>API key</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Default model</th><th>People may choose</th><th>Address</th><th></th></tr></thead>
           <tbody>
-            @for (m of l.models; track m.id) {
+            @for (m of rows(); track m.id) {
               <tr [class.off]="!m.enabled">
                 <td>{{ m.name }} @if (m.is_default) { <span class="tag">default</span> } @if (!m.enabled) { <span class="tag">off</span> }</td>
                 <td><code>{{ m.model }}</code></td>
+                <td>{{ !m.models ? 'any model' : m.models.length === 1 ? 'only this' : m.models.length + ' models' }}</td>
                 <td><code>{{ m.base_url }}</code></td>
-                <td>{{ m.needs_key ? 'each user’s own' : 'not needed' }}</td>
                 <td class="row-actions">
                   <button type="button" (click)="edit(m)">Edit</button>
                   <button type="button" (click)="remove(m)">Delete</button>
@@ -53,18 +68,18 @@ interface Form {
           </tbody>
         </table>
       } @else {
-        <p>No model yet.</p>
+        <p>{{ own() ? 'No model of your own yet.' : 'No provider yet.' }}</p>
       }
 
       @if (form(); as f) {
         @let old = editing();
-        <h2>{{ old ? 'Edit ' + old.name : 'New model' }}</h2>
+        <h2>{{ old ? 'Edit ' + old.name : own() ? 'New model' : 'New provider' }}</h2>
         <form class="model" (submit)="$event.preventDefault(); save()">
           @if (!old) {
-            <label for="preset">Provider</label>
+            <label for="preset">{{ own() ? 'Software' : 'Provider' }}</label>
             <select id="preset" name="preset" [ngModel]="preset()?.id ?? ''" (ngModelChange)="usePreset(f, $event)">
               <option value="">Other: fill in by hand</option>
-              @for (p of presets; track p.id) { <option [value]="p.id">{{ p.label }}</option> }
+              @for (p of presets(); track p.id) { <option [value]="p.id">{{ p.label }}</option> }
             </select>
             @if (preset(); as p) {
               @if (p.note || p.keys) {
@@ -89,30 +104,36 @@ interface Form {
 
           <label for="base_url">Address</label>
           <input id="base_url" name="base_url" [(ngModel)]="f.base_url" autocomplete="off" spellcheck="false"
-            [placeholder]="f.api === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'" />
+            [placeholder]="own() ? 'http://…:11434/v1' : f.api === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'" />
 
-          <label class="check"><input type="checkbox" name="needs_key" [(ngModel)]="f.needs_key" /> Needs an API key: each user adds their own</label>
-          @if (f.needs_key) {
+          @if (!own()) {
           <label for="key">Your API key</label>
           <input id="key" name="key" type="password" autocomplete="new-password" [(ngModel)]="f.key" placeholder="Optional; empty: the one in your profile, if any" />
           @if (!l.secrets) {
-            <p class="hint muted">Only for listing and testing here. The server cannot store the users’ keys yet: set <code>OLOBASE_SECRET_KEY</code> in its configuration.</p>
+            <p class="hint muted">The server cannot store the users’ keys yet: set <code>OLOBASE_SECRET_KEY</code> in its configuration.</p>
           } @else {
-            <p class="hint muted">For listing and testing here. When you save the model, it goes to your own profile, encrypted; others never use it.</p>
+            <p class="hint muted">Only for “List models” and “Test” below; not saved with the provider.</p>
           }
           }
 
-          <label for="model">Model</label>
+          <label for="model">Default model</label>
           <div class="with-button">
             <input id="model" name="model" [(ngModel)]="f.model" required autocomplete="off" spellcheck="false" list="offered" />
-            <button type="button" [disabled]="busy()" (click)="listModels()" title="Ask the provider which models it offers">
+            <button type="button" [disabled]="busy()" (click)="listModels()" title="Ask which models there are">
               {{ busy() === 'list' ? 'Asking…' : 'List models' }}</button>
           </div>
           <datalist id="offered">@for (m of offered(); track m) { <option [value]="m"></option> }</datalist>
           @if (offered().length) {
             <p class="hint muted">{{ offered().length }} models. Empty the field, or type part of a name, to choose one.</p>
           } @else {
-            <p class="hint muted">Its exact name at the provider. “List models” asks the provider; most need the API key for that.</p>
+            <p class="hint muted">Its exact name there. “List models” asks {{ own() ? 'the server.' : 'the provider;' }} {{ own() ? '' : 'most need an API key for that.' }}</p>
+          }
+
+          <label class="check"><input type="checkbox" name="all" [(ngModel)]="f.all" /> People may choose any model {{ own() ? 'at this address' : 'the provider offers them' }}</label>
+          @if (!f.all) {
+            <label for="models">Other models people may choose</label>
+            <textarea id="models" name="models" rows="4" [(ngModel)]="f.models" spellcheck="false"></textarea>
+            <p class="hint muted">One name per line; empty: only the default model.</p>
           }
 
           <label class="check"><input type="checkbox" name="is_default" [(ngModel)]="f.is_default" /> Default: used unless someone picks another</label>
@@ -127,7 +148,7 @@ interface Form {
           </p>
         </form>
       } @else {
-        <p class="actions"><button type="button" class="primary" (click)="add(l)">Add a model</button></p>
+        <p class="actions"><button type="button" class="primary" (click)="add(l)">{{ own() ? 'Add a model' : 'Add a provider' }}</button></p>
       }
     }
 
@@ -152,11 +173,11 @@ interface Form {
       </div>
     }
 
-    <h2>What the provider receives</h2>
+    <h2>What is sent</h2>
     <p class="muted">
       The question, the query and its error message; names, descriptions and datatypes of properties, schemas and
-      items the question is about. No statements, no query results, no user names. With a local model nothing
-      leaves your machines.
+      items the question is about. No statements, no query results, no user names.
+      @if (own()) { With a model on your own machines nothing leaves them. }
     </p>
   `,
   styles: `
@@ -165,7 +186,7 @@ interface Form {
     .tag { font-size: 0.78rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--chip); color: var(--muted); }
     .row-actions { text-align: right; white-space: nowrap; }
     .model { max-width: 32rem; }
-    .model select, .model input:not([type='checkbox']) { width: 100%; }
+    .model select, .model textarea, .model input:not([type='checkbox']) { width: 100%; }
     .check { display: flex; align-items: center; gap: 0.45rem; margin-top: 1rem; }
     .hint { font-size: 0.85rem; margin: 0.25rem 0 0; }
     .console { margin: 1rem 0; border-radius: 6px; overflow: hidden; background: #0c0c0c; color: #d6d6d6; color-scheme: dark; border: 1px solid #333; }
@@ -185,18 +206,21 @@ interface Form {
     .actions { margin-top: 1.25rem; display: flex; gap: 0.5rem; }
   `,
 })
-export class AiModelsPage {
+export class AiSettingsPage {
   private readonly api = inject(Api);
   private readonly settings = inject(Settings);
 
-  protected readonly list = resource<AiModelList, string | undefined>({
+  protected readonly list = resource<AiProviderList, string | undefined>({
     params: () => this.settings.token() || undefined,
-    loader: () => this.api.adminAiModels(),
+    loader: () => this.api.adminAiProviders(),
   });
-  protected readonly presets = MODEL_PRESETS;
+  /** From the route: models of one's own instead of outside providers. */
+  readonly own = input(false);
+  protected readonly rows = computed(() => (this.list.value()?.providers ?? []).filter((p) => p.needs_key !== this.own()));
+  protected readonly presets = computed(() => MODEL_PRESETS.filter((p) => !p.keys === this.own()));
   protected readonly preset = signal<ModelPreset | null>(null);
   protected readonly form = signal<Form | null>(null);
-  protected readonly editing = signal<AiModel | null>(null);
+  protected readonly editing = signal<AiProvider | null>(null);
   protected readonly busy = signal<'' | 'save' | 'test' | 'list'>('');
   /** Names of the provider's models, once asked for. */
   protected readonly offered = signal<string[]>([]);
@@ -210,6 +234,14 @@ export class AiModelsPage {
   private readonly lines = viewChild<ElementRef<HTMLElement>>('lines');
 
   constructor() {
+    // The router keeps this component when switching between its two pages.
+    effect(() => {
+      this.own();
+      untracked(() => {
+        this.cancel();
+        this.message.set(null);
+      });
+    });
     effect(() => {
       this.log();
       const box = this.lines()?.nativeElement;
@@ -260,19 +292,20 @@ export class AiModelsPage {
     }
   }
 
-  protected add(l: AiModelList): void {
+  protected add(l: AiProviderList): void {
     this.editing.set(null);
     this.message.set(null);
-    const f: Form = { name: '', api: 'openai', base_url: '', model: '', enabled: true, is_default: !l.models.length, needs_key: true, key: '' };
-    this.usePreset(f, MODEL_PRESETS[0].id);
+    const f: Form = { name: '', api: 'openai', base_url: '', model: '', enabled: true, is_default: !l.providers.length, all: !this.own(), models: '', key: '' };
+    this.usePreset(f, this.presets()[0].id);
   }
 
-  protected edit(m: AiModel): void {
+  protected edit(m: AiProvider): void {
     this.editing.set(m);
     this.offered.set([]);
     this.message.set(null);
-    const { name, api, base_url, model, needs_key, enabled, is_default } = m;
-    this.form.set({ name, api, base_url, model, needs_key, enabled, is_default, key: '' });
+    const { name, api, base_url, model, enabled, is_default } = m;
+    const others = (m.models ?? []).filter((x) => x !== model);
+    this.form.set({ name, api, base_url, model, enabled, is_default, all: !m.models, models: others.join('\n'), key: '' });
   }
 
   protected usePreset(f: Form, id: string): void {
@@ -281,7 +314,7 @@ export class AiModelsPage {
     this.offered.set([]);
     const { name, api, base_url, model } = p ?? { name: '', api: 'openai' as const, base_url: '', model: '' };
     // A key typed for one provider is not for the next.
-    this.form.set({ ...f, name, api, base_url, model, needs_key: !p || !!p.keys, key: '' });
+    this.form.set({ ...f, name, api, base_url, model, key: '' });
   }
 
   protected cancel(): void {
@@ -291,37 +324,32 @@ export class AiModelsPage {
     this.editing.set(null);
   }
 
-  private input(f: Form): AiModelInput {
-    const { key: _, ...input } = f;
-    return input;
+  private input(f: Form): AiProviderInput {
+    const { key: _, all, models, ...input } = f;
+    return { ...input, needs_key: !this.own(), models: all ? null : models.split('\n') };
   }
 
   /** For trying the settings out: with the typed key, if there is one. */
-  private trial(f: Form): AiModelTest {
-    const key = f.needs_key && f.key.trim();
+  private trial(f: Form): AiProviderTest {
+    const key = !this.own() && f.key.trim();
     return { ...this.input(f), ...(key ? { api_key: key } : {}) };
   }
 
   protected async save(): Promise<void> {
     const f = this.form();
     if (!f || this.busy()) return;
+    if (this.own() && !f.base_url.trim()) {
+      this.message.set({ ok: false, text: 'Enter the address of your server.', details: [] });
+      return;
+    }
     this.busy.set('save');
     this.message.set(null);
     try {
       const old = this.editing();
-      const saved = old ? await this.api.updateAiModel(old.id, this.input(f)) : await this.api.createAiModel(this.input(f));
-      const key = f.needs_key && this.list.value()?.secrets ? f.key.trim() : '';
+      const saved = old ? await this.api.updateAiProvider(old.id, this.input(f)) : await this.api.createAiProvider(this.input(f));
       this.cancel();
       this.list.reload();
-      let own = saved.needs_key ? ' Everyone adds their own API key on their profile page.' : '';
-      if (key) {
-        try {
-          await this.api.putAiKey(saved.base_url, key);
-          own = ' Your API key is in your profile; everyone else adds their own there.';
-        } catch (e) {
-          own = ` Your API key could not be stored: ${this.text(e)}`;
-        }
-      }
+      const own = saved.needs_key ? ' Everyone now adds their own API key in their profile, you too.' : '';
       this.message.set({ ok: true, text: `Saved ${saved.name}.${own}`, details: [] });
     } catch (e) {
       this.fail(e);
@@ -356,7 +384,7 @@ export class AiModelsPage {
     try {
       const input = { ...this.trial(f), name: f.name.trim() || 'test' };
       this.stop = new AbortController();
-      const answer = this.api.testAiModel(input, (line) => this.log.update((all) => [...all, line]), this.stop.signal);
+      const answer = this.api.testAiProvider(input, (line) => this.log.update((all) => [...all, line]), this.stop.signal);
       const r = await this.watched<Awaited<typeof answer> & { log?: AiLogLine[] }>('testing the model', answer);
       this.message.set(
         r.ok
@@ -370,10 +398,10 @@ export class AiModelsPage {
     }
   }
 
-  protected async remove(m: AiModel): Promise<void> {
+  protected async remove(m: AiProvider): Promise<void> {
     if (!confirm(`Delete ${m.name}?`)) return;
     try {
-      await this.api.deleteAiModel(m.id);
+      await this.api.deleteAiProvider(m.id);
       if (this.editing()?.id === m.id) this.cancel();
       this.list.reload();
       this.message.set({ ok: true, text: `Deleted ${m.name}.`, details: [] });
@@ -390,7 +418,7 @@ export class AiModelsPage {
   }
 
   private fail(e: unknown): void {
-    const names: Record<string, string> = { name: 'Name', api: 'API', base_url: 'Address', model: 'Model', api_key: 'API key' };
+    const names: Record<string, string> = { name: 'Name', api: 'API', base_url: 'Address', model: 'Default model', models: 'Models', api_key: 'API key' };
     const details = e instanceof ApiError ? (e.body.violations ?? []).map((v) => `${names[v.path] ?? v.path}: ${v.message}`) : [];
     this.message.set({ ok: false, text: details.length ? 'Please check:' : this.text(e), details });
   }

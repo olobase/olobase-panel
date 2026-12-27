@@ -5,7 +5,7 @@ import { AiKey } from '../core/models';
 import { Settings } from '../core/settings';
 import { MODEL_PRESETS } from './ai-model-presets';
 
-/** "AI keys" on the profile page: the user's own API keys for the language models an admin chose. */
+/** "AI keys" on the profile page: the user's own API keys for the model providers an admin chose. */
 @Component({
   selector: 'ob-ai-keys',
   template: `
@@ -13,7 +13,7 @@ import { MODEL_PRESETS } from './ai-model-presets';
       @let l = list.value();
       <h2>AI keys</h2>
       <p class="muted">
-        “Ask AI” on the Query page uses these models with your own API key, and the provider bills you, not this
+        “Ask AI” on the Query page uses these providers with your own API key, and the provider bills you, not this
         server. Your key is stored encrypted and is used only for your requests; nobody can see it in Olobase, admins
         included.
       </p>
@@ -38,11 +38,11 @@ import { MODEL_PRESETS } from './ai-model-presets';
             </form>
           } @else {
             <div class="buttons">
-              @if (k.models.length) {
+              @if (k.providers.length) {
                 <button type="button" [disabled]="!l.secrets || !!busy()" (click)="edit(k)">{{ k.has_key ? 'Replace' : 'Add key' }}</button>
               }
               @if (k.has_key) {
-                @if (k.models.length) {
+                @if (k.providers.length) {
                   <button type="button" [disabled]="!!busy()" (click)="test(k)" title="Asks the model one short question">
                     {{ busy() === k.base_url ? 'Testing…' : 'Test' }}</button>
                 }
@@ -89,7 +89,7 @@ export class AiKeys {
   }
 
   protected names(k: AiKey): string {
-    return k.models.map((m) => m.name).join(', ');
+    return k.providers.map((m) => m.name).join(', ');
   }
 
   protected keysPage(k: AiKey): string | undefined {
@@ -111,9 +111,9 @@ export class AiKeys {
 
   protected test(k: AiKey): Promise<void> {
     return this.run(k, async () => {
-      const r = await this.api.testAiKey(k.models[0].id);
+      const r = await this.api.testAiKey(k.providers[0].id);
       return r.ok
-        ? { ok: true, text: `It works: ${k.models[0].name} answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s.` }
+        ? { ok: true, text: `It works: ${k.providers[0].name} answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s.` }
         : { ok: false, text: `It does not work: ${r.error}` };
     });
   }

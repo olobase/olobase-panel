@@ -11,27 +11,27 @@ import { QueryWorkspace } from './workspace';
 
 let answer: (r: SparqlHelpRequest, signal?: AbortSignal) => Promise<SparqlHelp>;
 const said = (query: string | null): SparqlHelp => ({
-  query, explanation: 'x', check: query ? { ok: true } : null, model: { id: 'm', name: 'M' }, usage: { input_tokens: 1, output_tokens: 1 },
+  query, explanation: 'x', check: query ? { ok: true } : null, provider: { id: 'p', name: 'P' }, model: 'm', usage: { input_tokens: 1, output_tokens: 1 },
 });
 
 describe('AiHelp', () => {
   let work: QueryWorkspace;
   let ai: AiHelp;
   let asked: SparqlHelpRequest[];
-  let models: AiChoice[];
+  let providers: AiChoice[];
   let keys: AiKey[];
 
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     asked = [];
-    models = [];
+    providers = [];
     keys = [];
     answer = async () => said('SELECT 2');
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: Api, useValue: { aiModels: async () => ({ models }), aiKeys: async () => ({ keys, secrets: true }), aiSparql: (r: SparqlHelpRequest, s?: AbortSignal) => (asked.push(r), answer(r, s)) } },
+        { provide: Api, useValue: { aiProviders: async () => ({ providers }), aiKeys: async () => ({ keys, secrets: true }), aiSparql: (r: SparqlHelpRequest, s?: AbortSignal) => (asked.push(r), answer(r, s)) } },
         { provide: Settings, useValue: { server: signal('https://a.example.org'), token: signal('t'), lang: () => 'tr' } },
       ],
     });
@@ -82,21 +82,29 @@ describe('AiHelp', () => {
     expect(ai.current()).toMatchObject({ busy: false, error: 'Stopped.' });
   });
 
-  it('prefers a model the user can use, and says when a key is missing', async () => {
-    models.push({ id: 'a', name: 'A', needs_key: true }, { id: 'b', name: 'B', needs_key: true });
+  it('prefers a provider the user can use, and says when a key is missing', async () => {
+    providers.push({ id: 'a', name: 'A', needs_key: true, model: 'a1' }, { id: 'b', name: 'B', needs_key: true, model: 'b1' });
     keys.push(
-      { base_url: 'https://a', models: [{ id: 'a', name: 'A' }], has_key: false, key_hint: null },
-      { base_url: 'https://b', models: [{ id: 'b', name: 'B' }], has_key: true, key_hint: null },
+      { base_url: 'https://a', providers: [{ id: 'a', name: 'A' }], has_key: false, key_hint: null },
+      { base_url: 'https://b', providers: [{ id: 'b', name: 'B' }], has_key: true, key_hint: null },
     );
-    ai.model();
+    ai.provider();
     ai.keyMissing();
     await TestBed.inject(ApplicationRef).whenStable();
-    expect(ai.model()?.id).toBe('b');
+    expect(ai.provider()?.id).toBe('b');
+    expect(ai.model()).toBe('b1');
     expect(ai.keyMissing()).toBe(false);
     ai.choose('a');
     expect(ai.keyMissing()).toBe(true);
     await ai.write(work.active(), 'x', false);
-    expect(asked[0].model).toBe('a');
+    expect(asked[0]).toMatchObject({ provider: 'a', model: 'a1' });
+    // The picked model belongs to its provider.
+    ai.pick('a2');
+    expect(ai.model()).toBe('a2');
+    ai.choose('b');
+    expect(ai.model()).toBe('b1');
+    ai.choose('a');
+    expect(ai.model()).toBe('a2');
   });
 
   it('shortens titles', () => {

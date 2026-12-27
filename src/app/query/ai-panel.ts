@@ -22,9 +22,11 @@ import { QueryWorkspace } from './workspace';
           <li>your question, the query in the open tab and its error message</li>
           <li>names and descriptions of properties, schemas and items</li>
         </ul>
-        Statements and query results are not sent. The admin of this server chose the model
-        (<strong>{{ ai.model()?.name }}</strong>); it may run at an outside provider.
-        @if (ai.model()?.needs_key) { It is used with your own API key, and the provider bills you. }
+        Statements and query results are not sent. @if (ai.provider()?.needs_key) {
+          They go to the provider you choose (now <strong>{{ ai.provider()?.name }}</strong>), with your own API key; the provider bills you.
+        } @else {
+          They go to <strong>{{ ai.provider()?.name }}</strong>, which the admin of this server set up.
+        }
         Ask the admin if your questions are confidential.
       </div>
       <button type="button" class="primary" (click)="ai.agree()">Continue</button>
@@ -43,17 +45,43 @@ import { QueryWorkspace } from './workspace';
             <label><input type="radio" name="ai-mode" [checked]="change()" (change)="change.set(true)" /> Change the open query</label>
           </div>
         }
-        @if (ai.models().length > 1) {
-          <label for="ai-model">Model</label>
-          <select id="ai-model" (change)="ai.choose($any($event.target).value)">
-            @for (m of ai.models(); track m.id) { <option [value]="m.id" [selected]="m.id === ai.model()?.id">{{ m.name }}</option> }
+        @if (ai.providers().length > 1) {
+          <label for="ai-provider">Provider</label>
+          <select id="ai-provider" (change)="choose($any($event.target).value)">
+            @for (p of ai.providers(); track p.id) {
+              <option [value]="p.id" [selected]="p.id === ai.provider()?.id">{{ p.name }}{{ p.needs_key ? '' : ' (no key needed)' }}</option>
+            }
           </select>
         }
         @if (ai.keyMissing()) {
           <div class="notice info">
-            {{ ai.model()?.name }} needs an API key of your own.
+            {{ ai.provider()?.name }} needs an API key of your own.
             <a routerLink="/profile">Add it in your profile</a>
           </div>
+        } @else {
+          <div class="model">
+            <span class="muted">Model</span> <code>{{ ai.model() }}</code>
+            <button type="button" [attr.aria-expanded]="models() !== null" (click)="toggleModels()">{{ models() ? 'Close' : 'Change' }}</button>
+          </div>
+          @if (models(); as m) {
+            @if (m.error) {
+              <div class="notice error">{{ m.error }}</div>
+            } @else if (!m.names) {
+              <p class="muted small">Asking for the models…</p>
+            } @else {
+              @if (m.names.length > 8) {
+                <input type="search" placeholder="Filter {{ m.names.length }} models" aria-label="Filter models" [value]="filter()"
+                  (input)="filter.set($any($event.target).value)" (keydown.enter)="$event.preventDefault()" />
+              }
+              <ul class="models">
+                @for (name of matching(); track name) {
+                  <li><button type="button" [class.on]="name === ai.model()" [attr.aria-current]="name === ai.model()" (click)="pick(name)">
+                    {{ name }} @if (name === ai.provider()?.model) { <span class="muted">default</span> }</button></li>
+                } @empty { <li class="muted small">No model with this name.</li> }
+              </ul>
+              @if (ai.provider()?.needs_key) { <p class="muted small">Prices differ a lot between models. Some may be made for pictures or sound, not for this.</p> }
+            }
+          }
         }
         <div class="choices">
           <button type="submit" class="primary" [disabled]="help?.busy || ai.keyMissing() || !question().trim()">{{ filled && change() ? 'Change query' : 'Write query' }}</button>
@@ -106,7 +134,7 @@ import { QueryWorkspace } from './workspace';
               @if (help.query === 'applied') {
                 <button type="button" class="primary" (click)="run.emit()">Run</button>
               }
-              <p class="muted small">{{ a.model.name }}, {{ a.usage.input_tokens + a.usage.output_tokens }} tokens</p>
+              <p class="muted small">{{ a.provider.name }}, {{ a.model }}, {{ a.usage.input_tokens + a.usage.output_tokens }} tokens</p>
             </section>
           }
         }
@@ -120,6 +148,13 @@ import { QueryWorkspace } from './workspace';
     .modes label { display: flex; align-items: center; gap: 0.4rem; margin: 0.35rem 0 0; font-weight: 400; }
     .modes input { margin: 0; }
     .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+    .model { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
+    .model code { overflow-wrap: anywhere; min-width: 0; }
+    .model button { margin-left: auto; flex: none; }
+    input[type='search'] { width: 100%; margin-top: 0.5rem; }
+    .models { list-style: none; margin: 0.5rem 0; padding: 0.25rem; max-height: 15rem; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); }
+    .models button { display: flex; justify-content: flex-start; gap: 0.75rem; width: 100%; margin: 0; height: auto; padding: 0.3rem 0.5rem; border: 0; background: none; text-align: left; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 0.85rem; }
+    .models button:hover, .models button.on { background: var(--chip); }
     .small { font-size: 0.85rem; }
     .busy { display: flex; align-items: center; gap: 0.5rem; font-variant-numeric: tabular-nums; }
     .busy button { margin-left: auto; }
@@ -146,6 +181,16 @@ export class AiPanel {
   protected readonly question = signal('');
   protected readonly change = signal(false);
   protected readonly seconds = signal(0);
+  /** The open list of models; no `names` yet: being asked for. */
+  protected readonly models = signal<{ names?: string[]; error?: string } | null>(null);
+  protected readonly filter = signal('');
+  /** The default model first. */
+  protected readonly matching = computed(() => {
+    const words = this.filter().trim().toLowerCase();
+    const first = this.ai.provider()?.model;
+    const names = (this.models()?.names ?? []).filter((n) => n.toLowerCase().includes(words));
+    return [...names.filter((n) => n === first), ...names.filter((n) => n !== first)];
+  });
   protected readonly diff = computed(() => {
     const query = this.ai.current()?.answer?.query;
     const lines = query ? lineDiff(this.work.active().text, query) : [];
@@ -168,6 +213,31 @@ export class AiPanel {
       const timer = setInterval(() => this.seconds.set(Math.round((Date.now() - start) / 1000)), 1000);
       done(() => clearInterval(timer));
     });
+  }
+
+  protected choose(provider: string): void {
+    this.ai.choose(provider);
+    this.models.set(null);
+  }
+
+  protected async toggleModels(): Promise<void> {
+    if (this.models()) return this.models.set(null);
+    const asked = {};
+    this.models.set(asked);
+    this.filter.set('');
+    let result: { names?: string[]; error?: string };
+    try {
+      result = { names: await this.ai.offered() };
+    } catch (e) {
+      result = { error: `The models cannot be listed: ${e instanceof Error ? e.message : e}` };
+    }
+    // Closed, or another provider chosen meanwhile.
+    if (this.models() === asked) this.models.set(result);
+  }
+
+  protected pick(model: string): void {
+    this.ai.pick(model);
+    this.models.set(null);
   }
 
   protected write(e?: Event): void {
