@@ -1214,7 +1214,7 @@ export interface components {
       sync_lag: number | null;
       search: {
         /** @enum {string} */
-        engine: 'postgres' | 'meilisearch' | 'opensearch';
+        engine: 'postgres' | 'meilisearch' | 'opensearch' | 'qlever';
         lag: number | null;
       };
       login: boolean;
