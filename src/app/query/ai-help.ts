@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, resource, signal } from '@angular/core';
 
 import { Api, ApiError } from '../core/api';
-import { AiChoice, SparqlHelp, SparqlHelpRequest } from '../core/models';
+import { AiChoice, AiKey, SparqlHelp, SparqlHelpRequest } from '../core/models';
 import { Settings } from '../core/settings';
 import { QueryTab, QueryWorkspace } from './workspace';
 
@@ -36,7 +36,8 @@ function remember(key: string, value: string): void {
 }
 
 /**
- * Help from a language model that the server's admin set up. One request
+ * Help from a language model that the server's admin chose, with the user's
+ * own API key where the model needs one. One request
  * per tab at a time; the answer stays with its tab while others are used.
  */
 @Injectable({ providedIn: 'root' })
@@ -53,15 +54,33 @@ export class AiHelp {
     params: () => this.settings.server(),
     loader: () => this.api.aiModels(),
   });
+  /** The user's own API keys; the answer never holds the keys themselves. */
+  private readonly keys = resource({
+    params: () => this.settings.token() || undefined,
+    loader: () => this.api.aiKeys(),
+  });
   /** The default first; empty also when the server is too old to know. */
   readonly models = computed<AiChoice[]>(() => (this.list.hasValue() ? this.list.value().models : []));
-  readonly model = computed(() => this.models().find((m) => m.id === this.chosen()) ?? this.models()[0]);
+  /** The chosen model; else the first one that works for this user right away. */
+  readonly model = computed(
+    () => this.models().find((m) => m.id === this.chosen()) ?? this.models().find((m) => !this.lacksKey(m)) ?? this.models()[0],
+  );
+  /** The model needs a key that the user has not stored yet. */
+  readonly keyMissing = computed(() => this.lacksKey(this.model()));
   /** The user has read, for this server, what is sent to the model. */
   readonly agreed = computed(() => this.agreedWith() === this.settings.server());
   readonly current = computed<Help | undefined>(() => this.helps()[this.work.activeId()]);
 
   refresh(): void {
     this.list.reload();
+    this.keys.reload();
+  }
+
+  private lacksKey(m: AiChoice | undefined): boolean {
+    // Not known (yet): the server will say.
+    if (!m?.needs_key || !this.keys.hasValue()) return false;
+    const has = (k: AiKey) => k.has_key && k.models.some((x) => x.id === m.id);
+    return !this.keys.value().keys.some(has);
   }
 
   agree(): void {

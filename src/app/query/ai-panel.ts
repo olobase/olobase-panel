@@ -12,7 +12,7 @@ import { QueryWorkspace } from './workspace';
   imports: [RouterLink],
   template: `
     @if (!settings.canWrite()) {
-      <p>Sign in to use this: every request costs the people who run this server money or computing time.</p>
+      <p>Sign in to use this: the model works with your own API key, or on this server’s computing time.</p>
       <p><a class="button" routerLink="/login" [queryParams]="{ back: '/query' }">Sign in</a></p>
     } @else if (!ai.agreed()) {
       <p>A language model can write a query from a question, correct one, or explain it.</p>
@@ -23,7 +23,9 @@ import { QueryWorkspace } from './workspace';
           <li>names and descriptions of properties, schemas and items</li>
         </ul>
         Statements and query results are not sent. The admin of this server chose the model
-        (<strong>{{ ai.model()?.name }}</strong>); it may run at an outside provider. Ask them if your questions are confidential.
+        (<strong>{{ ai.model()?.name }}</strong>); it may run at an outside provider.
+        @if (ai.model()?.needs_key) { It is used with your own API key, and the provider bills you. }
+        Ask the admin if your questions are confidential.
       </div>
       <button type="button" class="primary" (click)="ai.agree()">Continue</button>
     } @else {
@@ -47,11 +49,17 @@ import { QueryWorkspace } from './workspace';
             @for (m of ai.models(); track m.id) { <option [value]="m.id" [selected]="m.id === ai.model()?.id">{{ m.name }}</option> }
           </select>
         }
+        @if (ai.keyMissing()) {
+          <div class="notice info">
+            {{ ai.model()?.name }} needs an API key of your own.
+            <a routerLink="/profile">Add it in your profile</a>
+          </div>
+        }
         <div class="choices">
-          <button type="submit" class="primary" [disabled]="help?.busy || !question().trim()">{{ filled && change() ? 'Change query' : 'Write query' }}</button>
+          <button type="submit" class="primary" [disabled]="help?.busy || ai.keyMissing() || !question().trim()">{{ filled && change() ? 'Change query' : 'Write query' }}</button>
           @if (filled) {
-            <button type="button" [disabled]="help?.busy" (click)="ai.explain(tab)" title="Say in plain words what the open query does">Explain</button>
-            <button type="button" [disabled]="help?.busy" (click)="fix()" title="Correct the open query">Fix</button>
+            <button type="button" [disabled]="help?.busy || ai.keyMissing()" (click)="ai.explain(tab)" title="Say in plain words what the open query does">Explain</button>
+            <button type="button" [disabled]="help?.busy || ai.keyMissing()" (click)="fix()" title="Correct the open query">Fix</button>
           }
         </div>
       </form>
@@ -166,7 +174,7 @@ export class AiPanel {
     e?.preventDefault();
     const q = this.question().trim();
     const tab = this.work.active();
-    if (q && !this.ai.current()?.busy) void this.ai.write(tab, q, this.change() && !!tab.text.trim());
+    if (q && !this.ai.current()?.busy && !this.ai.keyMissing()) void this.ai.write(tab, q, this.change() && !!tab.text.trim());
   }
 
   protected fix(): void {

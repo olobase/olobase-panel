@@ -436,6 +436,51 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/ai/keys': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your API keys for language models
+     * @description The addresses of the models that need a key, and whether you stored one.
+     */
+    get: operations['aiKeys'];
+    /**
+     * Store your API key for an address
+     * @description Encrypted; used only for your own requests.
+     */
+    put: operations['putAiKey'];
+    post?: never;
+    /** Delete your API key for an address */
+    delete: operations['deleteAiKey'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/ai/keys/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Try your API key
+     * @description Asks the model one short question with your stored key. Counts as a request.
+     */
+    post: operations['testAiKey'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/ai/sparql': {
     parameters: {
       query?: never;
@@ -447,7 +492,7 @@ export interface paths {
     put?: never;
     /**
      * Write, correct or explain a query
-     * @description The query is not run for the user, only checked. May take a minute or more.
+     * @description The query is not run for the user, only checked. Models that need an API key are used with your own (`/ai/keys`). May take a minute or more.
      */
     post: operations['aiSparql'];
     delete?: never;
@@ -1458,12 +1503,10 @@ export interface components {
       base_url: string;
       /** @description The model's name at the provider. */
       model: string;
-      /** @description The last four characters of the API key. */
-      key_hint: string | null;
+      /** @description Everyone needs an API key of their own to use it (`/ai/keys`). */
+      needs_key: boolean;
       enabled: boolean;
       is_default: boolean;
-      /** @description Whether an API key is stored. The key itself is never returned. */
-      has_key: boolean;
     };
     AiModelInput: {
       name: string;
@@ -1475,19 +1518,17 @@ export interface components {
       /** @description Empty or absent: the address of Anthropic or OpenAI. */
       base_url?: string;
       model: string;
-      /** @description Absent: keep the stored one; empty: remove it. Required again when `base_url` changes. */
-      api_key?: string;
+      /**
+       * @description Everyone needs an API key of their own to use it (`/ai/keys`).
+       * @default true
+       */
+      needs_key?: boolean;
       /** @default true */
       enabled?: boolean;
       /** @default false */
       is_default?: boolean;
     };
     AiModelTest: {
-      /**
-       * Format: uuid
-       * @description A stored model, to use its API key.
-       */
-      id?: string;
       name: string;
       /**
        * @description `anthropic`: Messages API. `openai`: Chat Completions, also offered by most other providers and local servers.
@@ -1497,8 +1538,13 @@ export interface components {
       /** @description Empty or absent: the address of Anthropic or OpenAI. */
       base_url?: string;
       model: string;
-      /** @description Absent: keep the stored one; empty: remove it. Required again when `base_url` changes. */
+      /** @description For this request only; not stored. Absent: your own key for this address, if you have one. */
       api_key?: string;
+      /**
+       * @description Everyone needs an API key of their own to use it (`/ai/keys`).
+       * @default true
+       */
+      needs_key?: boolean;
       /** @default true */
       enabled?: boolean;
       /** @default false */
@@ -1506,13 +1552,29 @@ export interface components {
     };
     AiModelList: {
       models: components['schemas']['AiModel'][];
-      /** @description Whether the server can store API keys (`OLOBASE_SECRET_KEY`). */
+      /** @description Whether the server can store the users' API keys (`OLOBASE_SECRET_KEY`). */
       secrets: boolean;
     };
     AiChoice: {
       /** Format: uuid */
       id: string;
       name: string;
+      /** @description Everyone needs an API key of their own to use it (`/ai/keys`). */
+      needs_key: boolean;
+    };
+    AiKey: {
+      /** @description Where the key is sent, and nowhere else. */
+      base_url: string;
+      /** @description The models there; empty: none uses this address any more. */
+      models: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      }[];
+      /** @description Whether you stored a key. The key itself is never returned. */
+      has_key: boolean;
+      /** @description The last four characters of the key. */
+      key_hint: string | null;
     };
     SparqlHelpRequest: {
       /** @enum {string} */
@@ -1540,7 +1602,11 @@ export interface components {
         ok: boolean;
         error?: string;
       } | null;
-      model: components['schemas']['AiChoice'];
+      model: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      };
       usage: {
         input_tokens: number;
         output_tokens: number;
@@ -2897,6 +2963,263 @@ export interface operations {
       };
     };
   };
+  aiKeys: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            keys: components['schemas']['AiKey'][];
+            /** @description Whether the server can store keys (`OLOBASE_SECRET_KEY`). */
+            secrets: boolean;
+          };
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  putAiKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description An address from `GET /ai/keys`. */
+          base_url: string;
+          api_key: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Done; no body. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Validation failed. `code`: `validation_failed` */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ValidationError'];
+        };
+      };
+      /** @description Error. `code`: `unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  deleteAiKey: {
+    parameters: {
+      query: {
+        /** @description An address from `GET /ai/keys`. */
+        base_url: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Done; no body. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  testAiKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          model: string;
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            ok: boolean;
+            /** @description How long the answer took. */
+            ms?: number;
+            /** @description What the provider says. */
+            error?: string;
+          };
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `ai_key_required`, `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `too_many_requests` */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
   aiSparql: {
     parameters: {
       query?: never;
@@ -2937,7 +3260,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Error. `code`: `membership_pending`, `member_suspended` */
+      /** @description Error. `code`: `ai_key_required`, `membership_pending`, `member_suspended` */
       403: {
         headers: {
           [name: string]: unknown;
@@ -3978,17 +4301,8 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Error. `code`: `admin_only`, `membership_pending`, `member_suspended` */
+      /** @description Error. `code`: `admin_only`, `ai_key_required`, `membership_pending`, `member_suspended` */
       403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'];
-        };
-      };
-      /** @description Error. `code`: `not_found` */
-      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -4005,15 +4319,6 @@ export interface operations {
           'application/json': components['schemas']['ValidationError'];
         };
       };
-      /** @description Error. `code`: `unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'];
-        };
-      };
     };
   };
   availableAiModels: {
@@ -4026,11 +4331,6 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
-          /**
-           * Format: uuid
-           * @description A stored model, to use its API key.
-           */
-          id?: string;
           name?: string;
           /**
            * @description `anthropic`: Messages API. `openai`: Chat Completions, also offered by most other providers and local servers.
@@ -4040,8 +4340,13 @@ export interface operations {
           /** @description Empty or absent: the address of Anthropic or OpenAI. */
           base_url?: string;
           model?: string;
-          /** @description Absent: keep the stored one; empty: remove it. Required again when `base_url` changes. */
+          /** @description For this request only; not stored. Absent: your own key for this address, if you have one. */
           api_key?: string;
+          /**
+           * @description Everyone needs an API key of their own to use it (`/ai/keys`).
+           * @default true
+           */
+          needs_key?: boolean;
           /** @default true */
           enabled?: boolean;
           /** @default false */
@@ -4084,17 +4389,8 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Error. `code`: `admin_only`, `membership_pending`, `member_suspended` */
+      /** @description Error. `code`: `admin_only`, `ai_key_required`, `membership_pending`, `member_suspended` */
       403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'];
-        };
-      };
-      /** @description Error. `code`: `not_found` */
-      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -4109,15 +4405,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ValidationError'];
-        };
-      };
-      /** @description Error. `code`: `unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Error'];
         };
       };
     };

@@ -2,7 +2,7 @@ import { Component, ElementRef, effect, inject, resource, signal, viewChild } fr
 import { FormsModule } from '@angular/forms';
 
 import { Api, ApiError } from '../core/api';
-import { AiLogLine, AiModel, AiModelInput, AiModelList } from '../core/models';
+import { AiLogLine, AiModel, AiModelInput, AiModelList, AiModelTest } from '../core/models';
 import { Settings } from '../core/settings';
 import { MODEL_PRESETS, ModelPreset } from './ai-model-presets';
 import { SettingsTabs } from './settings-tabs';
@@ -14,9 +14,9 @@ interface Form {
   model: string;
   enabled: boolean;
   is_default: boolean;
-  /** Sent only when typed or removed. */
+  needs_key: boolean;
+  /** The admin's own; never part of the model. */
   key: string;
-  removeKey: boolean;
 }
 
 /** `/settings/ai-models`: the language models that help with SPARQL (admins only). */
@@ -27,8 +27,8 @@ interface Form {
     <ob-settings-tabs current="ai" />
     <p class="muted">
       A language model helps people on the Query page: it writes a query from a question, corrects it, or explains
-      it. Everyone who is signed in can use it; the API key stays on the server and nobody sees it. Without a model
-      the Query page works as before.
+      it. You choose the provider and the model; everyone uses it with an API key of their own, which they add on their
+      profile page. Without a model the Query page works as before.
     </p>
 
     @if (list.error(); as e) {
@@ -43,7 +43,7 @@ interface Form {
                 <td>{{ m.name }} @if (m.is_default) { <span class="tag">default</span> } @if (!m.enabled) { <span class="tag">off</span> }</td>
                 <td><code>{{ m.model }}</code></td>
                 <td><code>{{ m.base_url }}</code></td>
-                <td>{{ m.has_key ? (m.key_hint ? '…' + m.key_hint : 'stored') : 'none' }}</td>
+                <td>{{ m.needs_key ? 'each user’s own' : 'not needed' }}</td>
                 <td class="row-actions">
                   <button type="button" (click)="edit(m)">Edit</button>
                   <button type="button" (click)="remove(m)">Delete</button>
@@ -91,15 +91,15 @@ interface Form {
           <input id="base_url" name="base_url" [(ngModel)]="f.base_url" autocomplete="off" spellcheck="false"
             [placeholder]="f.api === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'" />
 
-          <label for="key">API key</label>
-          <input id="key" name="key" type="password" autocomplete="new-password" [(ngModel)]="f.key" [disabled]="!l.secrets || f.removeKey"
-            [placeholder]="old?.has_key ? (moved(f, old!) ? 'The address changed: enter the key again' : 'Stored; leave empty to keep it') : 'Empty: no key (local models)'" />
+          <label class="check"><input type="checkbox" name="needs_key" [(ngModel)]="f.needs_key" /> Needs an API key: each user adds their own</label>
+          @if (f.needs_key) {
+          <label for="key">Your API key</label>
+          <input id="key" name="key" type="password" autocomplete="new-password" [(ngModel)]="f.key" placeholder="Optional; empty: the one in your profile, if any" />
           @if (!l.secrets) {
-            <p class="hint muted">The server cannot store API keys: set <code>OLOBASE_SECRET_KEY</code> in its configuration.</p>
-          } @else if (old?.has_key) {
-            <label class="check"><input type="checkbox" name="removeKey" [(ngModel)]="f.removeKey" /> Remove the stored key</label>
+            <p class="hint muted">Only for listing and testing here. The server cannot store the users’ keys yet: set <code>OLOBASE_SECRET_KEY</code> in its configuration.</p>
           } @else {
-            <p class="hint muted">Stored encrypted; never shown again.</p>
+            <p class="hint muted">For listing and testing here. When you save the model, it goes to your own profile, encrypted; others never use it.</p>
+          }
           }
 
           <label for="model">Model</label>
@@ -263,7 +263,7 @@ export class AiModelsPage {
   protected add(l: AiModelList): void {
     this.editing.set(null);
     this.message.set(null);
-    const f: Form = { name: '', api: 'openai', base_url: '', model: '', enabled: true, is_default: !l.models.length, key: '', removeKey: false };
+    const f: Form = { name: '', api: 'openai', base_url: '', model: '', enabled: true, is_default: !l.models.length, needs_key: true, key: '' };
     this.usePreset(f, MODEL_PRESETS[0].id);
   }
 
@@ -271,8 +271,8 @@ export class AiModelsPage {
     this.editing.set(m);
     this.offered.set([]);
     this.message.set(null);
-    const { name, api, base_url, model, enabled, is_default } = m;
-    this.form.set({ name, api, base_url, model, enabled, is_default, key: '', removeKey: false });
+    const { name, api, base_url, model, needs_key, enabled, is_default } = m;
+    this.form.set({ name, api, base_url, model, needs_key, enabled, is_default, key: '' });
   }
 
   protected usePreset(f: Form, id: string): void {
@@ -281,12 +281,7 @@ export class AiModelsPage {
     this.offered.set([]);
     const { name, api, base_url, model } = p ?? { name: '', api: 'openai' as const, base_url: '', model: '' };
     // A key typed for one provider is not for the next.
-    this.form.set({ ...f, name, api, base_url, model, key: '' });
-  }
-
-  /** The stored key is for another address; the server will not send it to this one. */
-  protected moved(f: Form, old: AiModel): boolean {
-    return f.base_url.trim().replace(/\/+$/, '') !== old.base_url;
+    this.form.set({ ...f, name, api, base_url, model, needs_key: !p || !!p.keys, key: '' });
   }
 
   protected cancel(): void {
@@ -297,9 +292,14 @@ export class AiModelsPage {
   }
 
   private input(f: Form): AiModelInput {
-    const { key, removeKey, ...input } = f;
-    if (removeKey) return { ...input, api_key: '' };
-    return key.trim() ? { ...input, api_key: key.trim() } : input;
+    const { key: _, ...input } = f;
+    return input;
+  }
+
+  /** For trying the settings out: with the typed key, if there is one. */
+  private trial(f: Form): AiModelTest {
+    const key = f.needs_key && f.key.trim();
+    return { ...this.input(f), ...(key ? { api_key: key } : {}) };
   }
 
   protected async save(): Promise<void> {
@@ -310,9 +310,19 @@ export class AiModelsPage {
     try {
       const old = this.editing();
       const saved = old ? await this.api.updateAiModel(old.id, this.input(f)) : await this.api.createAiModel(this.input(f));
+      const key = f.needs_key && this.list.value()?.secrets ? f.key.trim() : '';
       this.cancel();
       this.list.reload();
-      this.message.set({ ok: true, text: `Saved ${saved.name}.`, details: [] });
+      let own = saved.needs_key ? ' Everyone adds their own API key on their profile page.' : '';
+      if (key) {
+        try {
+          await this.api.putAiKey(saved.base_url, key);
+          own = ' Your API key is in your profile; everyone else adds their own there.';
+        } catch (e) {
+          own = ` Your API key could not be stored: ${this.text(e)}`;
+        }
+      }
+      this.message.set({ ok: true, text: `Saved ${saved.name}.${own}`, details: [] });
     } catch (e) {
       this.fail(e);
     } finally {
@@ -326,8 +336,8 @@ export class AiModelsPage {
     this.busy.set('list');
     this.message.set(null);
     try {
-      const { api, base_url, api_key } = this.input(f);
-      const r = await this.watched('listing the models', this.api.availableAiModels({ api, base_url, api_key, id: this.editing()?.id }));
+      const { api, base_url, needs_key, api_key } = this.trial(f);
+      const r = await this.watched('listing the models', this.api.availableAiModels({ api, base_url, needs_key, api_key }));
       this.offered.set(r.models ?? []);
       if (!r.ok) this.message.set({ ok: false, text: `The models cannot be listed: ${r.error}`, details: [] });
       else if (!r.models?.length) this.message.set({ ok: false, text: 'The provider lists no models.', details: [] });
@@ -344,7 +354,7 @@ export class AiModelsPage {
     this.busy.set('test');
     this.message.set(null);
     try {
-      const input = { ...this.input(f), name: f.name.trim() || 'test', id: this.editing()?.id };
+      const input = { ...this.trial(f), name: f.name.trim() || 'test' };
       this.stop = new AbortController();
       const answer = this.api.testAiModel(input, (line) => this.log.update((all) => [...all, line]), this.stop.signal);
       const r = await this.watched<Awaited<typeof answer> & { log?: AiLogLine[] }>('testing the model', answer);
@@ -361,7 +371,7 @@ export class AiModelsPage {
   }
 
   protected async remove(m: AiModel): Promise<void> {
-    if (!confirm(`Delete ${m.name} and its API key?`)) return;
+    if (!confirm(`Delete ${m.name}?`)) return;
     try {
       await this.api.deleteAiModel(m.id);
       if (this.editing()?.id === m.id) this.cancel();

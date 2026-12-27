@@ -128,7 +128,7 @@ export class QueryPage {
   /** Next to the engine's error message. */
   protected fixWithAi(error: string): void {
     this.drawer.set('ai');
-    if (this.settings.canWrite() && this.ai.agreed()) void this.ai.fix(this.tab(), error, this.ai.current()?.question);
+    if (this.settings.canWrite() && this.ai.agreed() && !this.ai.keyMissing()) void this.ai.fix(this.tab(), error, this.ai.current()?.question);
   }
 
   protected toggleTheme(): void {

@@ -1,9 +1,9 @@
-import { signal } from '@angular/core';
+import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Api, ApiError } from '../core/api';
-import { SparqlHelp, SparqlHelpRequest } from '../core/models';
+import { AiChoice, AiKey, SparqlHelp, SparqlHelpRequest } from '../core/models';
 import { Settings } from '../core/settings';
 import { AiHelp, titleFrom } from './ai-help';
 import { lineDiff } from './line-diff';
@@ -18,17 +18,21 @@ describe('AiHelp', () => {
   let work: QueryWorkspace;
   let ai: AiHelp;
   let asked: SparqlHelpRequest[];
+  let models: AiChoice[];
+  let keys: AiKey[];
 
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     asked = [];
+    models = [];
+    keys = [];
     answer = async () => said('SELECT 2');
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: Api, useValue: { aiModels: async () => ({ models: [] }), aiSparql: (r: SparqlHelpRequest, s?: AbortSignal) => (asked.push(r), answer(r, s)) } },
-        { provide: Settings, useValue: { server: signal('https://a.example.org'), lang: () => 'tr' } },
+        { provide: Api, useValue: { aiModels: async () => ({ models }), aiKeys: async () => ({ keys, secrets: true }), aiSparql: (r: SparqlHelpRequest, s?: AbortSignal) => (asked.push(r), answer(r, s)) } },
+        { provide: Settings, useValue: { server: signal('https://a.example.org'), token: signal('t'), lang: () => 'tr' } },
       ],
     });
     work = TestBed.inject(QueryWorkspace);
@@ -76,6 +80,23 @@ describe('AiHelp', () => {
     ai.stop(work.active().id);
     await p;
     expect(ai.current()).toMatchObject({ busy: false, error: 'Stopped.' });
+  });
+
+  it('prefers a model the user can use, and says when a key is missing', async () => {
+    models.push({ id: 'a', name: 'A', needs_key: true }, { id: 'b', name: 'B', needs_key: true });
+    keys.push(
+      { base_url: 'https://a', models: [{ id: 'a', name: 'A' }], has_key: false, key_hint: null },
+      { base_url: 'https://b', models: [{ id: 'b', name: 'B' }], has_key: true, key_hint: null },
+    );
+    ai.model();
+    ai.keyMissing();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(ai.model()?.id).toBe('b');
+    expect(ai.keyMissing()).toBe(false);
+    ai.choose('a');
+    expect(ai.keyMissing()).toBe(true);
+    await ai.write(work.active(), 'x', false);
+    expect(asked[0].model).toBe('a');
   });
 
   it('shortens titles', () => {

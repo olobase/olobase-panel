@@ -4,6 +4,7 @@ import { firstValueFrom, fromEvent, lastValueFrom, takeUntil, tap } from 'rxjs';
 
 import {
   AiChoice,
+  AiKey,
   AiLogLine,
   AiModel,
   AiModelInput,
@@ -124,12 +125,30 @@ export class Api {
     return this.get('/ai/models');
   }
 
+  /** Where the user needs an API key of their own, and whether they stored one. */
+  aiKeys(): Promise<{ keys: AiKey[]; secrets: boolean }> {
+    return this.request('GET', '/ai/keys', undefined, {}, this.settings.token());
+  }
+
+  putAiKey(baseUrl: string, key: string): Promise<void> {
+    return this.send('PUT', '/ai/keys', { base_url: baseUrl, api_key: key });
+  }
+
+  deleteAiKey(baseUrl: string): Promise<void> {
+    return this.send('DELETE', '/ai/keys', undefined, { base_url: baseUrl });
+  }
+
+  /** Asks a model one short question with the user's stored key. */
+  testAiKey(model: string): Promise<{ ok: boolean; ms?: number; error?: string }> {
+    return this.send('POST', '/ai/keys/test', { model });
+  }
+
   /** Writes, corrects or explains a query; may take minutes. Aborting `signal` stops it. */
   aiSparql(body: SparqlHelpRequest, signal?: AbortSignal): Promise<SparqlHelp> {
     return this.request('POST', '/ai/sparql', body, {}, undefined, signal);
   }
 
-  /** The language models with their settings, without their keys (admins only). */
+  /** The language models with their settings (admins only). */
   adminAiModels(): Promise<AiModelList> {
     return this.request('GET', '/admin/ai-models', undefined, {}, this.settings.token());
   }
