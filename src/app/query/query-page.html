@@ -166,7 +166,7 @@
           @if (run().result; as r) {
             <ob-results-view [result]="r" [ms]="run().ms" [prefixes]="prefixList()" [name]="tab().title" (closed)="work.clearRun(tab().id)" />
           } @else if (run().busy) {
-            <p class="message muted">Running…</p>
+            <ob-running-view [started]="run().started" [query]="tab().text" (stopped)="work.stop(tab().id)" />
           } @else {
             <div class="message">
               @if (run().error; as err) { <div class="notice error"><pre>{{ err }}</pre></div> } @else { <p class="muted">Stopped.</p> }

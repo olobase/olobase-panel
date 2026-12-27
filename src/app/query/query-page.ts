@@ -10,6 +10,7 @@ import { BuilderSpec, buildQuery, emptySpec, isEmpty } from './builder';
 import { BuilderPanel } from './builder-panel';
 import { Model } from './model';
 import { ResultsView } from './results-view';
+import { RunningView } from './running-view';
 import { SparqlEditor } from './sparql-editor';
 import { QueryTab, QueryWorkspace, SavedQuery } from './workspace';
 
@@ -55,7 +56,7 @@ export class FocusOnShow {
 /** `/query`: a full-window workbench for SPARQL. `?q=` opens a query in a tab and runs it. */
 @Component({
   selector: 'ob-query-page',
-  imports: [RouterLink, SparqlEditor, AiPanel, BuilderPanel, ResultsView, FocusOnShow],
+  imports: [RouterLink, SparqlEditor, AiPanel, BuilderPanel, ResultsView, RunningView, FocusOnShow],
   templateUrl: './query-page.html',
   styleUrl: './query-page.css',
   host: { '(document:keydown)': 'onKey($event)' },

@@ -27,13 +27,15 @@ export interface SavedQuery {
 
 export interface Run {
   busy: boolean;
+  /** When it was started (`Date.now()`), while busy. */
+  started: number;
   error: string;
   stopped: boolean;
   result: SparqlResults | null;
   ms: number;
 }
 
-const IDLE: Run = { busy: false, error: '', stopped: false, result: null, ms: 0 };
+const IDLE: Run = { busy: false, started: 0, error: '', stopped: false, result: null, ms: 0 };
 
 function read<T>(storage: Storage, key: string): T | null {
   try {
@@ -216,7 +218,7 @@ export class QueryWorkspace {
     if (!tab.text.trim() || this.runOf(tab.id).busy) return;
     const abort = new AbortController();
     this.aborts.set(tab.id, abort);
-    this.setRun(tab.id, { ...IDLE, busy: true });
+    this.setRun(tab.id, { ...IDLE, busy: true, started: Date.now() });
     const started = performance.now();
     let run: Run;
     try {
