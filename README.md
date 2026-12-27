@@ -1,7 +1,7 @@
 # Olobase Panel
 
-Control panel for [Olobase](https://github.com/olobase/olobase): a small,
-wiki-like web client for browsing and editing an Olobase knowledge graph.
+Control panel for [Olobase](https://github.com/olobase/olobase): a wiki-like
+web client for browsing, editing and querying an Olobase knowledge graph.
 It uses only Olobase's public REST API.
 
 Built with Angular and Angular CDK, with plain CSS.
@@ -21,8 +21,8 @@ OLOBASE_CORS_ORIGINS=http://localhost:4200 olobase
 ```
 
 Open **Settings** in the panel to set the server URL (default
-`http://localhost:8080`), a write token (from `OLOBASE_TOKENS`) and the reading
-language. Settings are kept in the browser's local storage. Without a token the
+`http://localhost:8080`) and the reading language; they are kept in the
+browser's local storage. To edit, sign in or enter an API key as the token. Otherwise the
 panel is read-only.
 
 ## API types
