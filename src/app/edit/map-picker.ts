@@ -84,7 +84,9 @@ export class MapPicker implements OnDestroy {
   constructor() {
     afterNextRender(async () => {
       loadCss();
-      const L = (this.L = await import('leaflet'));
+      // Leaflet is a CommonJS module: the production build has it only under `default`.
+      const module = await import('leaflet');
+      const L = (this.L = (module as { default?: typeof Leaflet }).default ?? module);
       const has = Number.isFinite(this.lat()) && Number.isFinite(this.lon());
       const map = (this.map = L.map(this.el().nativeElement, { worldCopyJump: true }).setView(
         has ? [this.lat(), this.lon()] : [20, 0],

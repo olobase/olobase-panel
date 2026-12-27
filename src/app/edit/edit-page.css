@@ -32,7 +32,7 @@ table.terms textarea { resize: none; overflow: hidden; line-height: 1.4; min-hei
 .prop code { color: var(--muted); }
 .new { color: var(--warn-ink); background: var(--accent-soft); border-radius: 3px; padding: 0 0.35rem; align-self: flex-start; }
 .values { display: flex; flex-direction: column; gap: 0.45rem; align-items: flex-start; }
-.statement { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; width: 100%; }
+.statement { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: flex-start; width: 100%; }
 .statement .grow { flex: 1 1 20rem; }
 .rank { width: 7.5rem; }
 .extras { width: 100%; padding-left: 0.2rem; }
