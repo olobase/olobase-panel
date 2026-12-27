@@ -1272,6 +1272,8 @@ export interface components {
         kind?: components['schemas']['Count'][];
         type?: components['schemas']['TypeCount'][];
       };
+      /** @description Did you mean: a corrected text, only if nothing was found. Searching for it with the same filters finds something. */
+      suggestion?: string;
     };
     DiffChange: {
       /** @enum {string} */

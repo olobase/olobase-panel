@@ -21,7 +21,14 @@ import { Pager, pageSize } from '../shell/pager';
           @if (r.description) { <div class="muted">{{ r.description.value }}</div> }
         </li>
       } @empty {
-        @if (!results.isLoading()) { <li class="muted">No results.</li> }
+        @if (!results.isLoading()) {
+          <li class="muted">
+            No results.
+            @if (results.value()?.suggestion; as text) {
+              Did you mean <a [routerLink]="['/search']" [queryParams]="{ q: text }">{{ text }}</a>?
+            }
+          </li>
+        }
       }
     </ul>
     <ob-pager [page]="page()" [hasNext]="results.value()?.next_offset != null" [size]="size()"
