@@ -21,8 +21,9 @@ import { QueryWorkspace } from './workspace';
         <ul>
           <li>your question, the query in the open tab and its error message</li>
           <li>names and descriptions of properties, schemas and items</li>
+          <li>which properties each type of item has</li>
         </ul>
-        Statements and query results are not sent. @if (ai.provider()?.needs_key) {
+        The statements themselves and query results are not sent. @if (ai.provider()?.needs_key) {
           They go to the provider you choose (now <strong>{{ ai.provider()?.name }}</strong>), with your own API key; the provider bills you.
         } @else {
           They go to <strong>{{ ai.provider()?.name }}</strong>, which the admin of this server set up.

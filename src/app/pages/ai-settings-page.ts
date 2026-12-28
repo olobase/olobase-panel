@@ -169,7 +169,7 @@ interface Form {
     <h2>What is sent</h2>
     <p class="muted">
       The question, the query and its error message; names, descriptions and datatypes of properties, schemas and
-      items the question is about. No statements, no query results, no user names.
+      items the question is about; which properties each type of item has. Not the statements themselves, no query results, no user names.
       @if (own()) { With a model on your own machines nothing leaves them. }
     </p>
   `,
