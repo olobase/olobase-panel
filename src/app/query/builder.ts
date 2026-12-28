@@ -157,13 +157,18 @@ function str(s: string): string {
   return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')}"`;
 }
 
+/** A text as tests that ignore case compare it. */
+export function foldText(value: string): string {
+  return value.normalize('NFC').toLowerCase().replace(/i\u0307|ı/g, 'i');
+}
+
 /**
  * A test that ignores case. `İ`, `I`, `ı` and `i` count as the same letter:
  * `LCASE` knows no Turkish and turns `İ` into `i` with a separate dot, so
  * "istanbul" would not find "İstanbul".
  */
 function textTest(fn: string, variable: string, value: string): string {
-  const folded = value.normalize('NFC').toLowerCase().replace(/i\u0307|ı/g, 'i');
+  const folded = foldText(value);
   const text = `LCASE(STR(${variable}))`;
   return `${fn}(${folded.includes('i') ? `REPLACE(${text}, "i\\u0307|ı", "i")` : text}, ${str(folded)})`;
 }

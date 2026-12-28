@@ -7,6 +7,7 @@ import { Settings, effectiveTheme } from '../core/settings';
 import { AiHelp } from './ai-help';
 import { AiPanel } from './ai-panel';
 import { BuilderSpec, buildQuery, emptySpec, isEmpty } from './builder';
+import { readQuery } from './builder-read';
 import { BuilderPanel } from './builder-panel';
 import { Model } from './model';
 import { ResultsView } from './results-view';
@@ -96,11 +97,16 @@ export class QueryPage {
     const r = this.run();
     return r.busy || r.stopped || !!r.error || !!r.result;
   });
-  protected readonly spec = computed(() => this.tab()?.spec ?? emptySpec());
+  protected readonly spec = computed(() => this.fromText() ?? this.tab()?.spec ?? emptySpec());
   /** The text is not what the builder wrote: changing the form would replace someone's work. */
   protected readonly byHand = computed(() => {
     const t = this.tab();
     return !!t?.text.trim() && t.text !== t.built;
+  });
+  /** The form for a query the builder did not write, if the form can show all of it. */
+  protected readonly fromText = computed(() => {
+    const model = this.model();
+    return model && this.byHand() ? readQuery(this.tab().text, model, this.prefixList()) : null;
   });
   protected readonly savedShown = computed(() => {
     const words = this.savedFilter().trim().toLocaleLowerCase();

@@ -65,15 +65,16 @@
             <div class="notice error">The properties could not be loaded from the server.</div>
           } @else if (!model()) {
             <p class="muted">Loading…</p>
-          } @else if (byHand()) {
+          } @else if (byHand() && !fromText()) {
             <div class="notice info">
-              @if (tab().spec) { The text was changed by hand after the builder wrote it. } @else { This query was written by hand; the builder cannot read it. }
+              @if (tab().spec) { The text was changed by hand, and now has parts that the form cannot show. } @else { This query has parts that the form cannot show. }
             </div>
             <div class="choices">
               <button type="button" class="primary" (click)="buildInNewTab()">Build in a new tab</button>
               @if (tab().spec) { <button type="button" (click)="build(spec())">Go back to the builder’s text</button> }
             </div>
           } @else {
+            @if (fromText()) { <p class="muted small">Filled in from the query. A change in the form writes the query again.</p> }
             @for (id of [tab().id]; track id) { <ob-builder-panel [spec]="spec()" [model]="model()!" (changed)="build($event)" /> }
           }
         }
