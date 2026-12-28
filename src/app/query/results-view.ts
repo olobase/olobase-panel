@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { Api } from '../core/api';
 import { SparqlResults, SparqlTerm, Term } from '../core/models';
+import { Model } from './model';
 import { Prefix } from './sparql-editor';
 
 interface Cell {
@@ -51,6 +52,7 @@ const STEP = 500;
                     @if (c.id) {
                       <a [routerLink]="['/entity', c.id]">{{ labelOf(c.id) ?? c.id }}</a>
                       @if (labelOf(c.id)) { <span class="id"> {{ c.id }}</span> }
+                      @if (keyOf(c.id); as key) { <span class="key" title="Property key">{{ key }}</span> }
                     } @else {
                       {{ c.text }}@if (c.lang) { <span class="id"> &#64;{{ c.lang }}</span> }
                     }
@@ -84,6 +86,7 @@ const STEP = 500;
     table.plain th { text-transform: none; letter-spacing: 0; font-family: var(--font-mono); }
     th:first-child, td:first-child { padding-left: 0.75rem; }
     td { overflow-wrap: anywhere; min-width: 6rem; }
+    .key { margin-left: 0.35em; padding: 0 0.35em; border-radius: 3px; background: var(--chip); color: var(--muted); font-family: var(--font-mono); font-size: 0.85em; }
     .answer, .more { padding: 0 0.75rem; }
     .answer { font-size: 1.1rem; }
     .more { display: flex; gap: 0.75rem; align-items: center; }
@@ -95,6 +98,9 @@ export class ResultsView {
   readonly result = input.required<SparqlResults>();
   readonly ms = input(0);
   readonly prefixes = input<Prefix[]>([]);
+  readonly model = input<Model | null>(null);
+  /** Show the keys of properties; items have none. */
+  readonly keys = input(false);
   /** File name of downloads, without the extension. */
   readonly name = input('query-results');
   readonly closed = output<void>();
@@ -125,6 +131,10 @@ export class ResultsView {
 
   protected labelOf(id: string): string | undefined {
     return this.labels()[id]?.value;
+  }
+
+  protected keyOf(id: string): string | undefined {
+    return this.keys() ? this.model()?.property(id)?.key : undefined;
   }
 
   protected cell(t: SparqlTerm | undefined): Cell {

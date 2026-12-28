@@ -156,7 +156,7 @@
       </div>
       <button type="button" class="icon add" (click)="newTab()" title="New query" aria-label="New query">+</button>
       <button type="button" class="keys" role="switch" [attr.aria-checked]="showKeys()" (click)="toggleKeys()"
-        title="Show the keys of properties, such as instance_of, in the query and in the builder"><span class="knob"></span>Property keys</button>
+        title="Show the keys of properties, such as instance_of, in the query, the builder and the results"><span class="knob"></span>Property keys</button>
     </div>
 
     <div class="panes" id="query-panes" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab().id" #panes>
@@ -168,7 +168,7 @@
           (pointerdown)="$any($event.currentTarget).setPointerCapture($event.pointerId)" (pointermove)="drag($event)" (keydown)="splitKey($event)"></div>
         <div class="output" aria-live="polite">
           @if (run().result; as r) {
-            <ob-results-view [result]="r" [ms]="run().ms" [prefixes]="prefixList()" [name]="tab().title" (closed)="work.clearRun(tab().id)" />
+            <ob-results-view [result]="r" [ms]="run().ms" [prefixes]="prefixList()" [model]="model()" [keys]="showKeys()" [name]="tab().title" (closed)="work.clearRun(tab().id)" />
           } @else if (run().busy) {
             <ob-running-view [started]="run().started" [query]="tab().text" (stopped)="work.stop(tab().id)" />
           } @else {
