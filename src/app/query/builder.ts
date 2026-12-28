@@ -22,6 +22,8 @@ export interface Condition {
   op: Op;
   /** An item ID, a text, a number, or a date (`1815`, `1815-12`, `1815-12-10`). */
   value: string;
+  /** Only labels and texts in these languages; none: in any language. */
+  langs?: string[];
 }
 
 export interface BuilderSpec {
@@ -30,7 +32,7 @@ export interface BuilderSpec {
   conditions: Condition[];
   /** Property IDs shown as columns. */
   columns: string[];
-  /** Adds `?…Label` columns in this language; `''`: none. */
+  /** Adds `?…Label` columns: languages separated by commas, the first that has a label wins; `''`: none. */
   labels: string;
   /** `''`, `NAME`, or a property ID. */
   sort: string;
@@ -59,7 +61,7 @@ export const OP_LABELS: Record<Op, string> = {
 export function opsFor(datatype: Datatype | typeof NAME | undefined): Op[] {
   switch (datatype) {
     case NAME:
-      return ['contains', 'starts', 'is'];
+      return ['contains', 'starts', 'is', 'any', 'none'];
     case 'item':
     case 'property':
       return ['is', 'is_not', 'any', 'none'];
@@ -76,6 +78,21 @@ export function opsFor(datatype: Datatype | typeof NAME | undefined): Op[] {
     default:
       return ['any', 'none'];
   }
+}
+
+/** Whether a language can be chosen: labels, and texts with a language. */
+export function hasLang(datatype: Datatype | typeof NAME | undefined): boolean {
+  return datatype === NAME || datatype === 'text';
+}
+
+/** The shape of a BCP 47 tag. */
+export function isLang(tag: string): boolean {
+  return /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(tag);
+}
+
+/** The languages of `BuilderSpec.labels`. */
+export function labelLangs(labels: string): string[] {
+  return labels.split(',').filter(isLang);
 }
 
 export function takesValue(op: Op): boolean {
@@ -126,6 +143,22 @@ function str(s: string): string {
   return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')}"`;
 }
 
+/**
+ * A test that ignores case. `İ`, `I`, `ı` and `i` count as the same letter:
+ * `LCASE` knows no Turkish and turns `İ` into `i` with a separate dot, so
+ * "istanbul" would not find "İstanbul".
+ */
+function textTest(fn: string, variable: string, value: string): string {
+  const folded = value.normalize('NFC').toLowerCase().replace(/i\u0307|ı/g, 'i');
+  const text = `LCASE(STR(${variable}))`;
+  return `${fn}(${folded.includes('i') ? `REPLACE(${text}, "i\\u0307|ı", "i")` : text}, ${str(folded)})`;
+}
+
+/** Keeps texts in one of the languages; `en` includes `en-GB`. */
+function langTest(variable: string, langs: string[]): string {
+  return langs.map((l) => `LANGMATCHES(LANG(${variable}), ${str(l)})`).join(' || ');
+}
+
 /** The test on a variable, or `null` when the value stands in the triple itself. */
 function test(c: Condition, variable: string, datatype: ReturnType<typeof datatypeOf>): string | null {
   const v = c.value.trim();
@@ -144,8 +177,8 @@ function test(c: Condition, variable: string, datatype: ReturnType<typeof dataty
     case 'ge': return `${variable} >= ${v}`;
     case 'lt': return `${variable} < ${v}`;
     case 'le': return `${variable} <= ${v}`;
-    case 'contains': return `CONTAINS(LCASE(STR(${variable})), LCASE(${str(v)}))`;
-    case 'starts': return `STRSTARTS(LCASE(STR(${variable})), LCASE(${str(v)}))`;
+    case 'contains': return textTest('CONTAINS', variable, v);
+    case 'starts': return textTest('STRSTARTS', variable, v);
     case 'is': return datatype === 'text' || datatype === NAME ? `STR(${variable}) = ${str(v)}` : null;
     default: return null;
   }
@@ -158,20 +191,20 @@ function term(c: Condition, datatype: ReturnType<typeof datatypeOf>): string {
   return datatype === 'url' ? `<${v}>` : str(v);
 }
 
-/** Variable names from keys or labels, unique within the query. */
-function variables(model: Model): (property: string) => string {
+/** Variable names from keys or labels, unique within the query. `suffix` tells apart several values of one property. */
+function variables(model: Model): (property: string, suffix?: string) => string {
   const taken = new Set(['?item', '?itemLabel', '?name', '?type', '?count']);
   const byProperty = new Map<string, string>([[NAME, '?name']]);
-  return (id) => {
-    let name = byProperty.get(id);
+  return (id, suffix = '') => {
+    let name = byProperty.get(id + suffix);
     if (!name) {
       const p = model.property(id);
-      const base = (p?.key ?? p?.label?.value ?? id).normalize('NFD').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      const base = ((p?.key ?? p?.label?.value ?? id) + suffix).normalize('NFD').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
       name = `?${/^[A-Za-z]/.test(base) ? base : id}`;
       if (taken.has(name) || taken.has(`${name}Label`)) name += `_${id}`;
       taken.add(name);
       taken.add(`${name}Label`);
-      byProperty.set(id, name);
+      byProperty.set(id + suffix, name);
     }
     return name;
   };
@@ -180,7 +213,8 @@ function variables(model: Model): (property: string) => string {
 /**
  * Writes the query. Conditions without a usable value are left out. Tests
  * on the same property apply to the same value, so `≥ 1000` and `< 5000`
- * make a range, and a column shows the value that passed.
+ * make a range, and a column shows the value that passed. Tests in different
+ * languages are about different values.
  */
 export function buildQuery(spec: BuilderSpec, model: Model): string {
   const variable = variables(model);
@@ -201,20 +235,41 @@ export function buildQuery(spec: BuilderSpec, model: Model): string {
   if (patterns.length > 1 || patterns[0]?.length === 2) repeats = true;
 
   const usable = spec.conditions.filter((c) => c.property && !valueProblem(c, model));
-  const filters = new Map<string, string[]>();
+  /** By property, and by languages when a property is tested in several. */
+  const filters = new Map<string, { property: string; variable: string; tests: string[] }>();
+  const mainLangs = new Map<string, string>();
+  const group = (c: Condition, langs: string[]) => {
+    const tags = [...langs].sort().join('_');
+    if (!mainLangs.has(c.property)) mainLangs.set(c.property, tags);
+    const suffix = mainLangs.get(c.property) === tags ? '' : `_${tags || 'any'}`;
+    const key = c.property + suffix;
+    let g = filters.get(key);
+    if (!g) {
+      const v = variable(c.property, suffix);
+      g = { property: c.property, variable: v, tests: langs.length ? [langTest(v, langs)] : [] };
+      filters.set(key, g);
+    }
+    return g;
+  };
+  const triple = (p: string) => (p === NAME ? 'rdfs:label' : `obd:${p}`);
   const absent: string[] = [];
   for (const c of usable) {
     const type = datatypeOf(c.property, model);
+    const langs = hasLang(type) ? (c.langs ?? []).filter(isLang) : [];
     if (c.op === 'any') {
-      if (!filters.has(c.property)) filters.set(c.property, []);
+      group(c, langs);
     } else if (c.op === 'none') {
-      absent.push(`FILTER NOT EXISTS { ?item obd:${c.property} ?no_${c.property} }`);
+      const v = `?no_${c.property}`;
+      absent.push(`FILTER NOT EXISTS { ?item ${triple(c.property)} ${v}${langs.length ? ` . FILTER(${langTest(v, langs)})` : ''} }`);
     } else if (c.op === 'is_not') {
       absent.push(`FILTER NOT EXISTS { ?item obd:${c.property} ${term(c, type)} }`);
     } else {
-      const t = test(c, variable(c.property), type);
-      if (t === null) body.push(`?item obd:${c.property} ${term(c, type)} .`);
-      else filters.set(c.property, [...(filters.get(c.property) ?? []), t]);
+      // Which variable is known only after the group is; `is` on other datatypes needs none.
+      if (test(c, '?x', type) === null) body.push(`?item obd:${c.property} ${term(c, type)} .`);
+      else {
+        const g = group(c, langs);
+        g.tests.push(test(c, g.variable, type)!);
+      }
     }
   }
 
@@ -222,40 +277,40 @@ export function buildQuery(spec: BuilderSpec, model: Model): string {
   const sort = spec.count ? '' : spec.sort;
   // Every pattern needs a start: without a required triple, all items.
   if (!body.length && !filters.size) body.push('?item a ob:Item .');
-  for (const [p, tests] of filters) {
-    const v = variable(p);
-    body.push(`?item ${p === NAME ? 'rdfs:label' : `obd:${p}`} ${v} .`, ...tests.map((t) => `FILTER(${t})`));
-    bound.add(p);
-    if (!columns.includes(p)) repeats = true;
+  for (const [key, g] of filters) {
+    body.push(`?item ${triple(g.property)} ${g.variable} .`, ...g.tests.map((t) => `FILTER(${t})`));
+    bound.add(key);
+    if (!columns.includes(key)) repeats = true;
   }
   body.push(...absent);
-  const lang = spec.count ? '' : spec.labels;
+  const langs = spec.count ? [] : labelLangs(spec.labels);
   const selected = ['?item'];
-  const label = (v: string) => `OPTIONAL { ${v} rdfs:label ${v}Label . FILTER(LANG(${v}Label) = ${str(lang)}) }`;
-  if (lang) {
-    body.push(label('?item'));
+  // A label found in one language stays; the next languages only fill the gaps.
+  const label = (v: string) => langs.map((l) => `OPTIONAL { ${v} rdfs:label ${v}Label . FILTER(LANG(${v}Label) = ${str(l)}) }`);
+  if (langs.length) {
+    body.push(...label('?item'));
     selected.push('?itemLabel');
   }
   for (const p of columns) {
     const v = variable(p);
-    const named = lang && ['item', 'property'].includes(model.property(p)?.datatype ?? '');
+    const named = langs.length > 0 && ['item', 'property'].includes(model.property(p)?.datatype ?? '');
     selected.push(v, ...(named ? [`${v}Label`] : []));
     if (bound.has(p)) {
-      if (named) body.push(label(v));
+      if (named) body.push(...label(v));
     } else {
       // The label stays inside: with no value, it would match every label there is.
-      body.push(`OPTIONAL { ?item obd:${p} ${v}${named ? ` . ${label(v)}` : ''} }`);
+      body.push(`OPTIONAL { ?item obd:${p} ${v}${named ? ` . ${label(v).join(' ')}` : ''} }`);
       bound.add(p);
     }
   }
 
   let order = '';
-  if (sort === NAME && lang) {
+  if (sort === NAME && langs.length) {
     order = '?itemLabel';
   } else if (sort) {
     // Sorting needs the value among the columns when the rows are DISTINCT.
     order = sort === NAME ? '?name' : variable(sort);
-    if (!bound.has(sort)) body.push(`OPTIONAL { ?item ${sort === NAME ? 'rdfs:label' : `obd:${sort}`} ${order} }`);
+    if (!bound.has(sort)) body.push(`OPTIONAL { ?item ${triple(sort)} ${order} }`);
     if (!selected.includes(order)) selected.push(order);
   }
 

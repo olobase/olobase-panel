@@ -1,15 +1,17 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 
 import { Api } from '../core/api';
+import { langChain } from '../core/format';
 import { Settings } from '../core/settings';
 import { EntityPicker } from '../edit/entity-picker';
-import { BuilderSpec, Condition, NAME, OP_LABELS, Op, opsFor, takesValue, valueProblem } from './builder';
+import { BuilderSpec, Condition, NAME, OP_LABELS, Op, hasLang, labelLangs, opsFor, takesValue, valueProblem } from './builder';
+import { LangChips } from './lang-chips';
 import { Model } from './model';
 
 /** The form of the visual query builder. */
 @Component({
   selector: 'ob-builder-panel',
-  imports: [EntityPicker],
+  imports: [EntityPicker, LangChips],
   template: `
     @let s = spec();
     @if (model().data.schemas.length) {
@@ -47,6 +49,9 @@ import { Model } from './model';
             }
           }
         </div>
+        @if (hasLang(type(c))) {
+          <ob-lang-chips [langs]="c.langs ?? []" [about]="propertyName(c.property)" (changed)="patch(c, { langs: $event })" />
+        }
         @if (problem(c); as p) { <p class="problem" [class.wrong]="c.value.trim()">{{ p }}</p> }
       </div>
     }
@@ -54,7 +59,7 @@ import { Model } from './model';
       <ob-entity-picker kind="property" hint="Add a condition: search properties" [value]="''" (valueChange)="addCondition($event)" />
     }
     <div class="chips">
-      <button type="button" class="chip" (click)="addCondition(name)">+ name</button>
+      <button type="button" class="chip" (click)="addCondition(name)" title="The item's own label">+ label</button>
       @for (p of fields(); track p) { <button type="button" class="chip" (click)="addCondition(p)">+ {{ propertyName(p) }}</button> }
     </div>
 
@@ -79,9 +84,12 @@ import { Model } from './model';
         </div>
       }
       <label class="check">
-        <input type="checkbox" [checked]="!!s.labels" (change)="set({ labels: $any($event.target).checked ? settings.lang() : '' })" />
+        <input type="checkbox" [checked]="!!s.labels" (change)="set({ labels: $any($event.target).checked ? defaultLangs() : '' })" />
         <span>Name columns <span class="muted">(for downloads; the table shows names anyway)</span></span>
       </label>
+      @if (s.labels) {
+        <ob-lang-chips [langs]="labelLangs(s.labels)" caption="First name found in" about="name columns" (changed)="set({ labels: $event.join(',') })" />
+      }
     }
 
     <h3>Result</h3>
@@ -94,7 +102,7 @@ import { Model } from './model';
           <label for="qb-sort">Sort by</label>
           <select id="qb-sort" (change)="set({ sort: $any($event.target).value })">
             <option value="" [selected]="!s.sort">Not sorted</option>
-            <option [value]="name" [selected]="s.sort === name">name</option>
+            <option [value]="name" [selected]="s.sort === name">label</option>
             @for (p of sortable(); track p) { <option [value]="p" [selected]="s.sort === p">{{ propertyName(p) }}</option> }
           </select>
         </div>
@@ -136,7 +144,7 @@ import { Model } from './model';
 })
 export class BuilderPanel {
   private readonly api = inject(Api);
-  protected readonly settings = inject(Settings);
+  private readonly settings = inject(Settings);
 
   readonly spec = input.required<BuilderSpec>();
   readonly model = input.required<Model>();
@@ -144,6 +152,8 @@ export class BuilderPanel {
 
   protected readonly name = NAME;
   protected readonly opLabels = OP_LABELS;
+  protected readonly hasLang = hasLang;
+  protected readonly labelLangs = labelLangs;
   /** Bumped after each choice, so the "add" fields start empty again. */
   protected readonly adds = signal(0);
   /** Labels of the items in conditions. */
@@ -173,8 +183,13 @@ export class BuilderPanel {
     });
   }
 
+  /** The panel's language, then English. */
+  protected defaultLangs(): string {
+    return langChain(this.settings.lang()).join(',');
+  }
+
   protected propertyName(id: string): string {
-    if (id === NAME) return 'name';
+    if (id === NAME) return 'label';
     const p = this.model().property(id);
     return p?.label?.value ?? p?.key ?? id;
   }

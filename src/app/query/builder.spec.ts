@@ -50,7 +50,38 @@ describe('buildQuery', () => {
     expect(build({ conditions: [cond('P2', 'before', '1900')] })).toContain('?date_of_birth < "1900"^^xsd:gYear');
     expect(build({ conditions: [cond('P2', 'from', '1815-12')] })).toContain('>= "1815-12"^^xsd:gYearMonth');
     expect(build({ conditions: [cond('P2', 'in', '-0044-03-05')] })).toContain('YEAR(?date_of_birth) = -44 && MONTH(?date_of_birth) = 3 && DAY(?date_of_birth) = 5');
-    expect(build({ conditions: [cond(NAME, 'contains', 'ist')] })).toContain('?item rdfs:label ?name .\n  FILTER(CONTAINS(LCASE(STR(?name)), LCASE("ist")))');
+    expect(build({ conditions: [cond(NAME, 'contains', 'ist')] })).toContain('?item rdfs:label ?name .\n  FILTER(CONTAINS(REPLACE(LCASE(STR(?name)), "i\\u0307|ı", "i"), "ist"))');
+  });
+
+  it('treats the Turkish letters i as one', () => {
+    const filter = (v: string) => /FILTER.*/.exec(build({ conditions: [cond(NAME, 'contains', v)] }))![0];
+    for (const v of ['İSTANBUL', 'ISTANBUL', 'ıstanbul', 'İstanbul'.normalize('NFD')]) expect(filter(v)).toBe(filter('istanbul'));
+    // No i, no need for the longer test.
+    expect(filter('Ada')).toBe('FILTER(CONTAINS(LCASE(STR(?name)), "ada"))');
+  });
+
+  it('keeps labels and texts in the chosen languages', () => {
+    const inLangs = (c: Condition, ...langs: string[]) => ({ ...c, langs });
+    expect(build({ conditions: [inLangs(cond(NAME, 'contains', 'ada'), 'tr', 'en')] })).toBe(
+      'SELECT DISTINCT ?item WHERE {\n  ?item rdfs:label ?name .\n  FILTER(LANGMATCHES(LANG(?name), "tr") || LANGMATCHES(LANG(?name), "en"))\n  FILTER(CONTAINS(LCASE(STR(?name)), "ada"))\n}\nLIMIT 100\n',
+    );
+    // Two languages in two conditions are about two labels of the item.
+    const two = build({ conditions: [inLangs(cond(NAME, 'is', 'şehir'), 'tr'), inLangs(cond(NAME, 'is', 'city'), 'en')] });
+    expect(two).toContain('?item rdfs:label ?name .');
+    expect(two).toContain('?item rdfs:label ?name_en .\n  FILTER(LANGMATCHES(LANG(?name_en), "en"))\n  FILTER(STR(?name_en) = "city")');
+    expect(build({ conditions: [inLangs(cond(NAME, 'none'), 'de')] })).toContain(
+      '?item a ob:Item .\n  FILTER NOT EXISTS { ?item rdfs:label ?no_name . FILTER(LANGMATCHES(LANG(?no_name), "de")) }',
+    );
+    expect(build({ conditions: [inLangs(cond('P4', 'any'), 'tr')], columns: ['P4'] })).toContain('SELECT ?item ?nickname WHERE {\n  ?item obd:P4 ?nickname .\n  FILTER(LANGMATCHES');
+    // Not a language, or a datatype without one.
+    expect(build({ conditions: [inLangs(cond(NAME, 'is', 'x'), '") . }')] })).not.toContain('LANG');
+    expect(build({ conditions: [inLangs(cond('P5', 'contains', 'x'), 'tr')] })).not.toContain('LANG');
+  });
+
+  it('fills name columns from the next language', () => {
+    expect(build({ labels: 'tr,en' })).toContain(
+      'OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "tr") }\n  OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "en") }',
+    );
   });
 
   it('keeps items without the value for negative conditions', () => {
