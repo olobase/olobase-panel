@@ -79,9 +79,16 @@ import { Model } from './model';
               [about]="'the column ' + (p === name ? 'item' : propertyName(p))" (changed)="setColumnLangs(p, $event)" />
           }
         </div>
+        @if (choosesLang(p) && columnLangs(p).length) {
+          <label class="check only">
+            <input type="checkbox" [checked]="s.required?.includes(p)" (change)="setRequired(p, $any($event.target).checked)" />
+            {{ p === name ? 'Only items with a name in' : isText(p) ? 'Only items with this text in' : 'Only items whose ' + propertyName(p) + ' has a name in' }}
+            {{ columnLangs(p).join(' or ') }}
+          </label>
+        }
       }
       <p class="problem note">A language adds the name as a column of its own, for downloads. With several, the first that has one is used.
-        Languages here leave no items out; for that, add a condition on the label.</p>
+        Items without one stay, with an empty cell, unless you tick the box.</p>
       @for (n of [adds()]; track n) {
         <ob-entity-picker kind="property" hint="Add a column: search properties" [value]="''" (valueChange)="addColumn($event)" />
       }
@@ -143,6 +150,7 @@ import { Model } from './model';
     .column ob-lang-chips { margin-top: 0; }
     .check { display: flex; align-items: baseline; gap: 0.3rem; font-weight: 400; margin: 0.5rem 0; }
     .check input { align-self: center; }
+    .only { margin: 0 0 0.5rem 0.25rem; font-size: 0.84rem; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
     .two label { margin-top: 0; }
   `,
@@ -152,6 +160,8 @@ export class BuilderPanel {
 
   readonly spec = input.required<BuilderSpec>();
   readonly model = input.required<Model>();
+  /** Names properties by their keys instead of their labels. */
+  readonly keys = input(false);
   readonly changed = output<BuilderSpec>();
 
   protected readonly name = NAME;
@@ -206,16 +216,22 @@ export class BuilderPanel {
     this.set({ columnLangs: { ...all, [property]: langs }, labels: '' });
   }
 
+  protected setRequired(property: string, on: boolean): void {
+    const others = (this.spec().required ?? []).filter((p) => p !== property);
+    this.set({ required: on ? [...others, property] : others });
+  }
+
   protected removeColumn(property: string): void {
     const { [property]: _, ...columnLangs } = this.spec().columnLangs ?? {};
     const columns = this.spec().columns.filter((p) => p !== property);
-    this.set(this.spec().columnLangs ? { columns, columnLangs } : { columns });
+    const required = this.spec().required?.filter((p) => p !== property);
+    this.set(this.spec().columnLangs ? { columns, required, columnLangs } : { columns, required });
   }
 
   protected propertyName(id: string): string {
     if (id === NAME) return 'label';
     const p = this.model().property(id);
-    return p?.label?.value ?? p?.key ?? id;
+    return (this.keys() ? p?.key : undefined) ?? p?.label?.value ?? p?.key ?? id;
   }
 
   protected type(c: Condition) {

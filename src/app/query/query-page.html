@@ -74,7 +74,7 @@
               @if (tab().spec) { <button type="button" (click)="build(spec())">Go back to the builder’s text</button> }
             </div>
           } @else {
-            @for (id of [tab().id]; track id) { <ob-builder-panel [spec]="spec()" [model]="model()!" (changed)="build($event)" /> }
+            @for (id of [tab().id]; track id) { <ob-builder-panel [spec]="spec()" [model]="model()!" [keys]="showKeys()" (changed)="build($event)" /> }
           }
         }
         @case ('saved') {
@@ -155,11 +155,13 @@
         }
       </div>
       <button type="button" class="icon add" (click)="newTab()" title="New query" aria-label="New query">+</button>
+      <button type="button" class="keys" role="switch" [attr.aria-checked]="showKeys()" (click)="toggleKeys()"
+        title="Show the keys of properties, such as instance_of, in the query and in the builder"><span class="knob"></span>Property keys</button>
     </div>
 
     <div class="panes" id="query-panes" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab().id" #panes>
       <ob-sparql-editor [style.flex-basis.%]="hasOutput() ? split() : 100" [doc]="tab().id" [value]="tab().text" [prefixes]="prefixList()"
-        [model]="model()" (changed)="edited($event)" (run)="work.start(tab())" />
+        [model]="model()" [keys]="showKeys()" (changed)="edited($event)" (run)="work.start(tab())" />
       @if (hasOutput()) {
         <div class="splitter" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of the editor"
           aria-valuemin="15" aria-valuemax="85" [attr.aria-valuenow]="split()"

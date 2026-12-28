@@ -93,6 +93,19 @@ describe('buildQuery', () => {
     expect(isEmpty({ ...emptySpec(), columnLangs: { [NAME]: ['de'] } })).toBe(false);
   });
 
+  it('leaves items without a name in the language out when asked to', () => {
+    const one = build({ columnLangs: { [NAME]: ['fr'] }, required: [NAME] });
+    expect(one).toBe('SELECT ?item ?itemLabel WHERE {\n  ?item a ob:Item .\n  ?item rdfs:label ?itemLabel .\n  FILTER(LANG(?itemLabel) = "fr")\n}\nLIMIT 100\n');
+    // The first language that has one still wins.
+    const two = build({ columnLangs: { [NAME]: ['fr', 'de'] }, required: [NAME] });
+    expect(two).toContain('FILTER(LANG(?itemLabel) = "fr") }\n  OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "de") }\n  FILTER(BOUND(?itemLabel))');
+    const others = build({ columns: ['P1', 'P4'], columnLangs: { P1: ['fr'], P4: ['tr'] }, required: ['P1', 'P4'] });
+    expect(others).toContain('?item obd:P1 ?instance_of .\n  ?instance_of rdfs:label ?instance_ofLabel .\n  FILTER(LANG(?instance_ofLabel) = "fr")');
+    expect(others).toContain('?item obd:P4 ?nickname .\n  FILTER(LANGMATCHES(LANG(?nickname), "tr"))');
+    // Without a language the box has no meaning.
+    expect(build({ required: [NAME] })).toBe(build({}));
+  });
+
   it('fills name columns from the next language', () => {
     expect(build({ labels: 'tr,en' })).toContain(
       'OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "tr") }\n  OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "en") }',

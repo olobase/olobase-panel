@@ -141,6 +141,18 @@ export interface Problem {
   fix?: string;
 }
 
+/** Where the query names properties by ID, and their keys. */
+export function keyHints(src: string, model: Model): { at: number; key: string }[] {
+  return tokenize(src).flatMap((t) => {
+    if (/^["'<#?$]/.test(t.text)) return [];
+    // A path such as `obd:P1/obd:P3*` is one token with several names.
+    return [...t.text.matchAll(/([A-Za-z][\w-]*):(P\d+)(?![\w-])/g)].flatMap((m) => {
+      const key = PROPERTY_PREFIXES.includes(m[1]) ? model.property(m[2])?.key : undefined;
+      return key ? [{ at: t.from + m.index + m[0].length, key }] : [];
+    });
+  });
+}
+
 /** IDs and keys used in the wrong place. */
 export function problems(src: string, model: Model): Problem[] {
   const out: Problem[] = [];

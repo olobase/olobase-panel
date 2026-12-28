@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { Model, problems, triples } from './model';
+import { Model, keyHints, problems, triples } from './model';
 
 const model = new Model({
   properties: [
@@ -30,6 +30,15 @@ describe('triples', () => {
       ['?e', 'obp:P3', '?st2'],
       ['?st', 'obv:P3', '?o'],
     ]);
+  });
+});
+
+describe('keyHints', () => {
+  it('names the properties of a query, but not in strings or for unknown ones', () => {
+    const q = 'SELECT * { ?e obd:P1/obd:P3* ?x ; obp:P2 ?s ; obd:P99 ?y ; rdfs:label "obd:P1" }';
+    const hints = keyHints(q, model);
+    expect(hints.map((h) => h.key)).toEqual(['instance_of', 'location', 'start_date']);
+    expect(q.slice(0, hints[2].at).endsWith('obp:P2')).toBe(true);
   });
 });
 

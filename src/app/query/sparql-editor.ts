@@ -13,15 +13,15 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { HighlightStyle, StreamLanguage, bracketMatching, syntaxHighlighting } from '@codemirror/language';
 import { sparql } from '@codemirror/legacy-modes/mode/sparql';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { EditorState } from '@codemirror/state';
+import { EditorState, StateEffect } from '@codemirror/state';
 import { forceLinting, linter } from '@codemirror/lint';
-import { EditorView, hoverTooltip, keymap, lineNumbers, placeholder } from '@codemirror/view';
+import { Decoration, EditorView, ViewPlugin, ViewUpdate, WidgetType, hoverTooltip, keymap, lineNumbers, placeholder } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
 import { Api } from '../core/api';
 import { EntityKind, SparqlTerm, Term } from '../core/models';
 import { Context, contextAt, tokenize } from './context';
-import { Model, PROPERTY_PREFIXES, pname, problems } from './model';
+import { Model, PROPERTY_PREFIXES, keyHints, pname, problems } from './model';
 
 export interface Prefix {
   prefix: string;
@@ -87,9 +87,31 @@ const theme = EditorView.theme({
   '.cm-tooltip-autocomplete > ul > li[aria-selected]': { background: 'var(--accent-soft)', color: 'var(--ink)' },
   '.cm-completionDetail': { color: 'var(--muted)', fontStyle: 'normal', marginLeft: '0.6em' },
   '.ob-hover': { padding: '0.3rem 0.5rem', whiteSpace: 'pre-line', fontSize: '0.85rem' },
+  '.ob-key': { margin: '0 0.15em 0 0.35em', padding: '0 0.35em', borderRadius: '3px', background: 'var(--chip)', color: 'var(--muted)', fontSize: '0.85em', userSelect: 'none' },
   '.cm-diagnostic': { fontSize: '0.85rem' },
   '.cm-completionInfo': { background: 'var(--surface)', border: '1px solid var(--line-strong)' },
 });
+
+/** Says that the hints have to be drawn again though the text is the same. */
+const redrawKeys = StateEffect.define<null>();
+
+/** A property's key after its ID: only shown, not part of the text. */
+class KeyHint extends WidgetType {
+  constructor(private readonly key: string) {
+    super();
+  }
+
+  override eq(other: KeyHint): boolean {
+    return other.key === this.key;
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement('span');
+    span.className = 'ob-key';
+    span.textContent = this.key;
+    return span;
+  }
+}
 
 /** A SPARQL editor (CodeMirror 6) that completes Olobase terms. */
 @Component({
@@ -116,6 +138,8 @@ export class SparqlEditor implements OnDestroy {
   private readonly labels = new Map<string, Term | null>();
   /** The data model; suggestions, hover text and warnings use it. */
   readonly model = input<Model | null>(null);
+  /** Shows the key of each property after its ID. */
+  readonly keys = input(false);
   readonly changed = output<string>();
   readonly run = output<void>();
 
@@ -152,12 +176,30 @@ export class SparqlEditor implements OnDestroy {
     }),
     hoverTooltip((view, pos) => this.hover(view, pos), { hoverTime: 350 }),
     linter((view) => this.lint(view), { delay: 400 }),
+    ViewPlugin.define(
+      (view) => {
+        const plugin = {
+          hints: this.hints(view),
+          update: (u: ViewUpdate) => {
+            const asked = u.transactions.some((t) => t.effects.some((e) => e.is(redrawKeys)));
+            if (u.docChanged || asked) plugin.hints = this.hints(u.view);
+          },
+        };
+        return plugin;
+      },
+      { decorations: (p) => p.hints },
+    ),
     theme,
   ];
 
   constructor() {
     effect(() => {
       if (this.model() && this.view) forceLinting(this.view);
+    });
+    effect(() => {
+      this.keys();
+      this.model();
+      this.view?.dispatch({ effects: redrawKeys.of(null) });
     });
     effect(() => {
       const id = this.doc();
@@ -170,6 +212,14 @@ export class SparqlEditor implements OnDestroy {
       this.view.focus();
       this.ready.set(true);
     });
+  }
+
+  private hints(view: EditorView) {
+    const model = this.model();
+    if (!this.keys() || !model) return Decoration.none;
+    return Decoration.set(
+      keyHints(view.state.doc.toString(), model).map((h) => Decoration.widget({ widget: new KeyHint(h.key), side: 1 }).range(h.at)),
+    );
   }
 
   focus(): void {

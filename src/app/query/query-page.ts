@@ -84,6 +84,7 @@ export class QueryPage {
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   /** The editor's share of the height, in percent, when there are results. */
   protected readonly split = signal(readSplit());
+  protected readonly showKeys = signal(readKeys());
 
   protected readonly dark = computed(() => effectiveTheme(this.settings.theme()) === 'dark');
   protected readonly prefixes = resource({ loader: () => this.api.sparqlPrefixes() });
@@ -130,6 +131,15 @@ export class QueryPage {
   protected fixWithAi(error: string): void {
     this.drawer.set('ai');
     if (this.settings.canWrite() && this.ai.agreed() && this.ai.ready()) void this.ai.fix(this.tab(), error, this.ai.current()?.question);
+  }
+
+  protected toggleKeys(): void {
+    this.showKeys.update((on) => !on);
+    try {
+      localStorage.setItem(KEYS_KEY, String(this.showKeys()));
+    } catch {
+      // Only a convenience.
+    }
   }
 
   protected toggleTheme(): void {
@@ -299,6 +309,16 @@ export class QueryPage {
     } catch {
       // Only a convenience.
     }
+  }
+}
+
+const KEYS_KEY = 'olobase-query-keys';
+
+function readKeys(): boolean {
+  try {
+    return localStorage.getItem(KEYS_KEY) === 'true';
+  } catch {
+    return false;
   }
 }
 

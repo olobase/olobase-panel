@@ -37,6 +37,8 @@ export interface BuilderSpec {
    * wins. Items get a `?…Label` column; texts are shown in that language.
    */
   columnLangs?: Record<string, string[]>;
+  /** Columns (`NAME`: the item) that must have a name or text in their languages; items without one are left out. */
+  required?: string[];
   /** Languages for all name columns, in queries saved before there was `columnLangs`. */
   labels: string;
   /** `''`, `NAME`, or a property ID. */
@@ -296,11 +298,18 @@ export function buildQuery(spec: BuilderSpec, model: Model): string {
   }
   body.push(...absent);
   const selected = ['?item'];
-  // A label found in one language stays; the next languages only fill the gaps.
-  const label = (v: string, langs: string[]) => langs.map((l) => `OPTIONAL { ${v} rdfs:label ${v}Label . FILTER(LANG(${v}Label) = ${str(l)}) }`);
+  // A text found in one language stays; the next languages only fill the gaps.
+  const inLangs = (pattern: string, v: string, tests: string[], required: boolean) => {
+    if (required && tests.length === 1) return [`${pattern} .`, `FILTER(${tests[0]})`];
+    const lines = tests.map((t) => `OPTIONAL { ${pattern} . FILTER(${t}) }`);
+    return required ? [...lines, `FILTER(BOUND(${v}))`] : lines;
+  };
+  const label = (v: string, langs: string[], required: boolean) =>
+    inLangs(`${v} rdfs:label ${v}Label`, `${v}Label`, langs.map((l) => `LANG(${v}Label) = ${str(l)}`), required);
+  const isRequired = (p: string) => spec.required?.includes(p) ?? false;
   const itemLangs = spec.count ? [] : langsOfColumn(spec, NAME, model);
   if (itemLangs.length) {
-    body.push(...label('?item', itemLangs));
+    body.push(...label('?item', itemLangs, isRequired(NAME)));
     selected.push('?itemLabel');
   }
   for (const p of columns) {
@@ -310,13 +319,16 @@ export function buildQuery(spec: BuilderSpec, model: Model): string {
     const named = langs.length > 0 && !text;
     selected.push(v, ...(named ? [`${v}Label`] : []));
     if (bound.has(p)) {
-      if (named) body.push(...label(v, langs));
+      if (named) body.push(...label(v, langs, isRequired(p)));
     } else if (text && langs.length) {
-      body.push(...langs.map((l) => `OPTIONAL { ?item obd:${p} ${v} . FILTER(${langTest(v, [l])}) }`));
+      body.push(...inLangs(`?item obd:${p} ${v}`, v, langs.map((l) => langTest(v, [l])), isRequired(p)));
+      bound.add(p);
+    } else if (named && isRequired(p)) {
+      body.push(`?item obd:${p} ${v} .`, ...label(v, langs, true));
       bound.add(p);
     } else {
       // The label stays inside: with no value, it would match every label there is.
-      body.push(`OPTIONAL { ?item obd:${p} ${v}${named ? ` . ${label(v, langs).join(' ')}` : ''} }`);
+      body.push(`OPTIONAL { ?item obd:${p} ${v}${named ? ` . ${label(v, langs, false).join(' ')}` : ''} }`);
       bound.add(p);
     }
   }
