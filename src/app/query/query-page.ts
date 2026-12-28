@@ -316,9 +316,9 @@ const KEYS_KEY = 'olobase-query-keys';
 
 function readKeys(): boolean {
   try {
-    return localStorage.getItem(KEYS_KEY) === 'true';
+    return localStorage.getItem(KEYS_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 
