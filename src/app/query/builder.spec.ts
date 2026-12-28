@@ -78,6 +78,21 @@ describe('buildQuery', () => {
     expect(build({ conditions: [inLangs(cond('P5', 'contains', 'x'), 'tr')] })).not.toContain('LANG');
   });
 
+  it('has languages for each column', () => {
+    const q = build({ columns: ['P1', 'P4', 'P3'], columnLangs: { [NAME]: ['de'], P1: [], P4: ['tr', 'en'], P3: ['de'] } });
+    expect(q).toBe(
+      'SELECT ?item ?itemLabel ?instance_of ?nickname ?population WHERE {\n  ?item a ob:Item .\n' +
+        '  OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "de") }\n' +
+        '  OPTIONAL { ?item obd:P1 ?instance_of }\n' +
+        '  OPTIONAL { ?item obd:P4 ?nickname . FILTER(LANGMATCHES(LANG(?nickname), "tr")) }\n' +
+        '  OPTIONAL { ?item obd:P4 ?nickname . FILTER(LANGMATCHES(LANG(?nickname), "en")) }\n' +
+        '  OPTIONAL { ?item obd:P3 ?population }\n}\nLIMIT 100\n',
+    );
+    expect(build({ columns: ['P1'], columnLangs: { P1: ['tr'] } })).toContain('SELECT ?item ?instance_of ?instance_ofLabel WHERE');
+    expect(isEmpty({ ...emptySpec(), columnLangs: { [NAME]: [] } })).toBe(true);
+    expect(isEmpty({ ...emptySpec(), columnLangs: { [NAME]: ['de'] } })).toBe(false);
+  });
+
   it('fills name columns from the next language', () => {
     expect(build({ labels: 'tr,en' })).toContain(
       'OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "tr") }\n  OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "en") }',

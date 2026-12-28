@@ -1,10 +1,8 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 
 import { Api } from '../core/api';
-import { langChain } from '../core/format';
-import { Settings } from '../core/settings';
 import { EntityPicker } from '../edit/entity-picker';
-import { BuilderSpec, Condition, NAME, OP_LABELS, Op, hasLang, labelLangs, opsFor, takesValue, valueProblem } from './builder';
+import { BuilderSpec, Condition, NAME, OP_LABELS, Op, columnHasLang, hasLang, langsOfColumn, opsFor, takesValue, valueProblem } from './builder';
 import { LangChips } from './lang-chips';
 import { Model } from './model';
 
@@ -67,14 +65,23 @@ import { Model } from './model';
     @if (s.count) {
       <p class="problem">Only the number of items is asked for, so there are no columns.</p>
     } @else {
-      <div class="chips">
-        <span class="chip fixed">item</span>
-        @for (p of s.columns; track p) {
-          <span class="chip on">{{ propertyName(p) }}
-            <button type="button" class="x" (click)="set({ columns: without(p) })" [attr.aria-label]="'Remove the column ' + propertyName(p)">×</button>
-          </span>
-        }
-      </div>
+      @for (p of shownColumns(); track p) {
+        <div class="column">
+          @if (p === name) {
+            <span class="chip fixed">item</span>
+          } @else {
+            <span class="chip on">{{ propertyName(p) }}
+              <button type="button" class="x" (click)="removeColumn(p)" [attr.aria-label]="'Remove the column ' + propertyName(p)">×</button>
+            </span>
+          }
+          @if (choosesLang(p)) {
+            <ob-lang-chips [caption]="isText(p) ? 'in' : 'name in'" [empty]="isText(p) ? 'all; add one' : 'language'" [langs]="columnLangs(p)"
+              [about]="'the column ' + (p === name ? 'item' : propertyName(p))" (changed)="setColumnLangs(p, $event)" />
+          }
+        </div>
+      }
+      <p class="problem note">A language adds the name as a column of its own, for downloads. With several, the first that has one is used.
+        Languages here leave no items out; for that, add a condition on the label.</p>
       @for (n of [adds()]; track n) {
         <ob-entity-picker kind="property" hint="Add a column: search properties" [value]="''" (valueChange)="addColumn($event)" />
       }
@@ -82,13 +89,6 @@ import { Model } from './model';
         <div class="chips">
           @for (p of newColumns(); track p) { <button type="button" class="chip" (click)="addColumn(p)">+ {{ propertyName(p) }}</button> }
         </div>
-      }
-      <label class="check">
-        <input type="checkbox" [checked]="!!s.labels" (change)="set({ labels: $any($event.target).checked ? defaultLangs() : '' })" />
-        <span>Name columns <span class="muted">(for downloads; the table shows names anyway)</span></span>
-      </label>
-      @if (s.labels) {
-        <ob-lang-chips [langs]="labelLangs(s.labels)" caption="First name found in" about="name columns" (changed)="set({ labels: $event.join(',') })" />
       }
     }
 
@@ -127,15 +127,20 @@ import { Model } from './model';
     .property { font-weight: 500; font-size: 0.92rem; overflow-wrap: anywhere; }
     .test { display: flex; gap: 0.4rem; }
     .test select { width: 7.6rem; flex: none; }
+    .test select:only-child { width: auto; }
     .test ob-entity-picker, .test input { flex: 1; min-width: 0; }
     .x { border: 0; background: none; height: 1.4rem; width: 1.4rem; padding: 0; color: var(--muted); font-size: 1.1rem; }
     .x:hover { color: var(--ink); background: var(--chip); }
     .problem { margin: 0.3rem 0 0; font-size: 0.82rem; color: var(--muted); }
+    .problem.note { margin-bottom: 0.5rem; }
     .problem.wrong { color: var(--danger); }
     .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.4rem 0; }
     .chip { height: 1.7rem; padding: 0 0.55rem; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 0.84rem; background: var(--surface); display: inline-flex; align-items: center; gap: 0.15rem; }
     .chip.fixed { background: var(--chip); color: var(--muted); border-color: transparent; }
     .chip.on { background: var(--accent-soft); border-color: transparent; padding-right: 0.2rem; }
+    .column { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0.35rem 0; }
+    .column .chip { flex: none; max-width: 55%; margin-top: 0.2rem; }
+    .column ob-lang-chips { margin-top: 0; }
     .check { display: flex; align-items: baseline; gap: 0.3rem; font-weight: 400; margin: 0.5rem 0; }
     .check input { align-self: center; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
@@ -144,7 +149,6 @@ import { Model } from './model';
 })
 export class BuilderPanel {
   private readonly api = inject(Api);
-  private readonly settings = inject(Settings);
 
   readonly spec = input.required<BuilderSpec>();
   readonly model = input.required<Model>();
@@ -153,7 +157,6 @@ export class BuilderPanel {
   protected readonly name = NAME;
   protected readonly opLabels = OP_LABELS;
   protected readonly hasLang = hasLang;
-  protected readonly labelLangs = labelLangs;
   /** Bumped after each choice, so the "add" fields start empty again. */
   protected readonly adds = signal(0);
   /** Labels of the items in conditions. */
@@ -161,6 +164,7 @@ export class BuilderPanel {
 
   /** The fields of the chosen schema. */
   protected readonly fields = computed(() => this.model().data.schemas.find((x) => x.id === this.spec().schema)?.fields.map((f) => f.property) ?? []);
+  protected readonly shownColumns = computed(() => [NAME, ...this.spec().columns]);
   protected readonly newColumns = computed(() =>
     [...new Set([...this.spec().conditions.map((c) => c.property), ...this.fields()])].filter((p) => p !== NAME && !this.spec().columns.includes(p)),
   );
@@ -183,9 +187,29 @@ export class BuilderPanel {
     });
   }
 
-  /** The panel's language, then English. */
-  protected defaultLangs(): string {
-    return langChain(this.settings.lang()).join(',');
+  protected isText(property: string): boolean {
+    return this.model().property(property)?.datatype === 'text';
+  }
+
+  /** A text that a condition tests is shown in the languages of the condition. */
+  protected choosesLang(property: string): boolean {
+    const tested = this.isText(property) && this.spec().conditions.some((c) => c.property === property);
+    return !tested && columnHasLang(property, this.model());
+  }
+
+  protected columnLangs(property: string): string[] {
+    return langsOfColumn(this.spec(), property, this.model());
+  }
+
+  protected setColumnLangs(property: string, langs: string[]): void {
+    const all = Object.fromEntries(this.shownColumns().map((p) => [p, this.columnLangs(p)]));
+    this.set({ columnLangs: { ...all, [property]: langs }, labels: '' });
+  }
+
+  protected removeColumn(property: string): void {
+    const { [property]: _, ...columnLangs } = this.spec().columnLangs ?? {};
+    const columns = this.spec().columns.filter((p) => p !== property);
+    this.set(this.spec().columnLangs ? { columns, columnLangs } : { columns });
   }
 
   protected propertyName(id: string): string {
@@ -243,10 +267,6 @@ export class BuilderPanel {
     if (!property) return;
     if (!this.spec().columns.includes(property)) this.set({ columns: [...this.spec().columns, property] });
     this.adds.update((n) => n + 1);
-  }
-
-  protected without(property: string): string[] {
-    return this.spec().columns.filter((p) => p !== property);
   }
 
   protected limitOf(text: string): number {

@@ -32,7 +32,12 @@ export interface BuilderSpec {
   conditions: Condition[];
   /** Property IDs shown as columns. */
   columns: string[];
-  /** Adds `?…Label` columns: languages separated by commas, the first that has a label wins; `''`: none. */
+  /**
+   * Languages of each column (`NAME`: the item), the first that has a text
+   * wins. Items get a `?…Label` column; texts are shown in that language.
+   */
+  columnLangs?: Record<string, string[]>;
+  /** Languages for all name columns, in queries saved before there was `columnLangs`. */
   labels: string;
   /** `''`, `NAME`, or a property ID. */
   sort: string;
@@ -47,7 +52,7 @@ export function emptySpec(): BuilderSpec {
 }
 
 export function isEmpty(s: BuilderSpec): boolean {
-  return !s.schema && !s.conditions.length && !s.columns.length && !s.labels && !s.sort && !s.count;
+  return !s.schema && !s.conditions.length && !s.columns.length && !s.labels && !s.sort && !Object.values(s.columnLangs ?? {}).some((l) => l.length) && !s.count;
 }
 
 export const OP_LABELS: Record<Op, string> = {
@@ -90,9 +95,16 @@ export function isLang(tag: string): boolean {
   return /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(tag);
 }
 
-/** The languages of `BuilderSpec.labels`. */
-export function labelLangs(labels: string): string[] {
-  return labels.split(',').filter(isLang);
+/** Whether a column can have languages: the item, columns of items or properties, and texts. */
+export function columnHasLang(property: string, model: Model): boolean {
+  return ['item', 'property', 'text', NAME].includes(datatypeOf(property, model) ?? '');
+}
+
+/** The languages chosen for a column. */
+export function langsOfColumn(spec: BuilderSpec, property: string, model: Model): string[] {
+  if (!columnHasLang(property, model)) return [];
+  if (spec.columnLangs) return (spec.columnLangs[property] ?? []).filter(isLang);
+  return datatypeOf(property, model) === 'text' ? [] : spec.labels.split(',').filter(isLang);
 }
 
 export function takesValue(op: Op): boolean {
@@ -283,29 +295,34 @@ export function buildQuery(spec: BuilderSpec, model: Model): string {
     if (!columns.includes(key)) repeats = true;
   }
   body.push(...absent);
-  const langs = spec.count ? [] : labelLangs(spec.labels);
   const selected = ['?item'];
   // A label found in one language stays; the next languages only fill the gaps.
-  const label = (v: string) => langs.map((l) => `OPTIONAL { ${v} rdfs:label ${v}Label . FILTER(LANG(${v}Label) = ${str(l)}) }`);
-  if (langs.length) {
-    body.push(...label('?item'));
+  const label = (v: string, langs: string[]) => langs.map((l) => `OPTIONAL { ${v} rdfs:label ${v}Label . FILTER(LANG(${v}Label) = ${str(l)}) }`);
+  const itemLangs = spec.count ? [] : langsOfColumn(spec, NAME, model);
+  if (itemLangs.length) {
+    body.push(...label('?item', itemLangs));
     selected.push('?itemLabel');
   }
   for (const p of columns) {
     const v = variable(p);
-    const named = langs.length > 0 && ['item', 'property'].includes(model.property(p)?.datatype ?? '');
+    const langs = langsOfColumn(spec, p, model);
+    const text = datatypeOf(p, model) === 'text';
+    const named = langs.length > 0 && !text;
     selected.push(v, ...(named ? [`${v}Label`] : []));
     if (bound.has(p)) {
-      if (named) body.push(...label(v));
+      if (named) body.push(...label(v, langs));
+    } else if (text && langs.length) {
+      body.push(...langs.map((l) => `OPTIONAL { ?item obd:${p} ${v} . FILTER(${langTest(v, [l])}) }`));
+      bound.add(p);
     } else {
       // The label stays inside: with no value, it would match every label there is.
-      body.push(`OPTIONAL { ?item obd:${p} ${v}${named ? ` . ${label(v).join(' ')}` : ''} }`);
+      body.push(`OPTIONAL { ?item obd:${p} ${v}${named ? ` . ${label(v, langs).join(' ')}` : ''} }`);
       bound.add(p);
     }
   }
 
   let order = '';
-  if (sort === NAME && langs.length) {
+  if (sort === NAME && itemLangs.length) {
     order = '?itemLabel';
   } else if (sort) {
     // Sorting needs the value among the columns when the rows are DISTINCT.
