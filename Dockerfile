@@ -11,7 +11,7 @@ RUN npx ng build --configuration production
 
 # Pinned by digest; check for a newer version before every release. 3.0 is a
 # beta, but 2.x never closes idle connections (GHSA-2fch-9x9r-mxmv).
-FROM joseluisq/static-web-server:3.0.0-beta.6-alpine@sha256:d3c7be3a7398f072d2a01e356bb78659d56b5efeffbfa9688ee696f68aa762a6
+FROM joseluisq/static-web-server:3.0.0-beta.7-alpine@sha256:67a4da14783b1b8b707bb08eac31c1e741f10e76ff4b4109a5590b234817e9ad
 COPY docker/sws.toml /etc/sws.toml
 COPY docker/start.sh /usr/local/bin/olobase-panel
 COPY --from=build /src/dist/olobase-panel/browser/ /srv/panel/
