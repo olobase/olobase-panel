@@ -160,8 +160,6 @@ export class BuilderPanel {
 
   readonly spec = input.required<BuilderSpec>();
   readonly model = input.required<Model>();
-  /** Names properties by their keys instead of their labels. */
-  readonly keys = input(false);
   readonly changed = output<BuilderSpec>();
 
   protected readonly name = NAME;
@@ -231,7 +229,7 @@ export class BuilderPanel {
   protected propertyName(id: string): string {
     if (id === NAME) return 'label';
     const p = this.model().property(id);
-    return (this.keys() ? p?.key : undefined) ?? p?.label?.value ?? p?.key ?? id;
+    return p?.label?.value ?? p?.key ?? id;
   }
 
   protected type(c: Condition) {

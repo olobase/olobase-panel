@@ -74,7 +74,7 @@
               @if (tab().spec) { <button type="button" (click)="build(spec())">Go back to the builder’s text</button> }
             </div>
           } @else {
-            @for (id of [tab().id]; track id) { <ob-builder-panel [spec]="spec()" [model]="model()!" [keys]="showKeys()" (changed)="build($event)" /> }
+            @for (id of [tab().id]; track id) { <ob-builder-panel [spec]="spec()" [model]="model()!" (changed)="build($event)" /> }
           }
         }
         @case ('saved') {
@@ -156,7 +156,7 @@
       </div>
       <button type="button" class="icon add" (click)="newTab()" title="New query" aria-label="New query">+</button>
       <button type="button" class="keys" role="switch" [attr.aria-checked]="showKeys()" (click)="toggleKeys()"
-        title="Show the keys of properties, such as instance_of, in the query, the builder and the results"><span class="knob"></span>Property keys</button>
+        title="Show the keys of properties, such as instance_of, in the query and in its results"><span class="knob"></span>Property keys</button>
     </div>
 
     <div class="panes" id="query-panes" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab().id" #panes>
