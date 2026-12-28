@@ -339,8 +339,10 @@ class Reader {
       }
     }
     this.output(q, bound);
+    const typed = !!spec.schema || spec.conditions.some((c) => c.op === 'is');
+    if (!q.count) this.preferBoxes(typed || all);
     // The form asks for the kind of entity exactly when no type or value is required.
-    if (all === (!!spec.schema || this.values.size > 0 || spec.conditions.some((c) => c.op === 'is'))) no();
+    if (all === (typed || this.values.size > 0)) no();
     this.conditions();
     if (spec.conditions.some((c) => valueProblem(c, this.model) || c.value !== c.value.trim())) no();
     if (Object.keys(this.langs).length) spec.columnLangs = this.langs;
@@ -565,6 +567,29 @@ class Reader {
     }
     // An unused OPTIONAL only repeats rows; the form has no place for it.
     if ([...this.names.keys(), ...this.optional.keys()].some((v) => !used.has(v))) no();
+  }
+
+  /**
+   * "Only items with …" at a column and the condition "has a value" write the
+   * same query. The box is what people tick, so it is preferred, as long as
+   * something else (`started`) says which items the query is about.
+   */
+  private preferBoxes(started: boolean): void {
+    const { spec, langs } = this;
+    const boxes = [...this.values].filter(([variable, v]) => {
+      if ([...this.values.values()].filter((x) => x.property === v.property).length > 1) return false;
+      if (!v.tests.length) return [...this.names.values()].some((n) => n.of === variable) && !!spec.required?.includes(v.property);
+      const [test] = v.tests;
+      return this.datatype(v.property) === 'text' && spec.columns.includes(v.property) && v.tests.length === 1 && test.kind === 'langs' && test.langs.length === 1;
+    });
+    if (!started && boxes.length === this.values.size) return;
+    for (const [variable, v] of boxes) {
+      this.values.delete(variable);
+      const [test] = v.tests;
+      if (test?.kind !== 'langs') continue;
+      langs[v.property] = test.langs;
+      spec.required = [...(spec.required ?? []), v.property];
+    }
   }
 
   /** The conditions on the values the item must have. */

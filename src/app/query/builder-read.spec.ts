@@ -65,6 +65,19 @@ describe('readQuery', () => {
     }
   });
 
+  it('fills the form as it was: boxes stay boxes', () => {
+    const forms: Partial<BuilderSpec>[] = [
+      { schema: 'S1', columns: ['P2', 'P4', 'P7'], columnLangs: { P4: ['en'], P7: ['en'] }, required: ['P4', 'P7'] },
+      { schema: 'S1', columns: ['P7'], columnLangs: { [NAME]: ['tr'], P7: ['fr', 'en'] }, required: ['P7'] },
+      { columns: ['P4', 'P7'], columnLangs: { P4: ['en'], P7: ['en'] }, required: ['P4', 'P7'] },
+      { schema: 'S1', conditions: [{ key: 1, property: 'P7', op: 'any', value: '' }], columns: ['P7'], columnLangs: { P7: ['en'] } },
+    ];
+    for (const f of forms) {
+      const back = read(buildQuery(spec(f), model))!;
+      expect({ ...back, required: [...(back.required ?? [])].sort() }).toEqual({ ...spec(f), required: f.required ?? [] });
+    }
+  });
+
   it('reads a query written by hand', () => {
     const q = 'SELECT ?item ?itemLabel WHERE {\n  ?item obd:P1 obe:E3 .\n  ?item rdfs:label ?itemLabel .\n  FILTER(LANG(?itemLabel) = "fr")\n}\nLIMIT 100';
     expect(read(q)).toEqual(spec({ schema: 'S1', columnLangs: { [NAME]: ['fr'] }, required: [NAME] }));
