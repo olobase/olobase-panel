@@ -14,6 +14,8 @@ export interface QueryTab {
   /** The builder's form, and the text it wrote last. */
   spec?: BuilderSpec;
   built?: string;
+  /** What a language model was asked to write the query from. */
+  question?: string;
 }
 
 export interface SavedQuery {
@@ -23,6 +25,7 @@ export interface SavedQuery {
   /** ISO 8601. */
   updated: string;
   spec?: BuilderSpec;
+  question?: string;
 }
 
 export interface Run {
@@ -132,7 +135,7 @@ export class QueryWorkspace {
       return;
     }
     const current = this.active();
-    if (current && !current.text.trim() && !current.saved) this.patch(current.id, { ...extra, text });
+    if (current && !current.text.trim() && !current.saved) this.patch(current.id, { question: undefined, ...extra, text });
     else this.add({ ...extra, text });
   }
 
@@ -181,14 +184,17 @@ export class QueryWorkspace {
   save(tab: QueryTab, name?: string): boolean {
     const id = name === undefined && this.savedOf(tab) ? tab.saved! : newId();
     const title = name?.trim() || this.savedOf(tab)?.name || tab.title;
-    const query: SavedQuery = { id, name: title, text: tab.text, updated: new Date().toISOString(), spec: tab.text === tab.built ? tab.spec : undefined };
+    const query: SavedQuery = {
+      id, name: title, text: tab.text, updated: new Date().toISOString(),
+      spec: tab.text === tab.built ? tab.spec : undefined, question: tab.question,
+    };
     if (!this.updateSaved((all) => [query, ...all.filter((s) => s.id !== id)])) return false;
     this.patch(tab.id, { saved: id, title });
     return true;
   }
 
   openSaved(s: SavedQuery): void {
-    this.openText(s.text, { title: s.name, saved: s.id, spec: s.spec, built: s.spec ? s.text : undefined });
+    this.openText(s.text, { title: s.name, saved: s.id, spec: s.spec, built: s.spec ? s.text : undefined, question: s.question });
   }
 
   /** Renames a tab, and its saved query with it. */

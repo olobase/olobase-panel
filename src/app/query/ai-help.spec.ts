@@ -60,6 +60,29 @@ describe('AiHelp', () => {
     expect(work.tabs().map((t) => t.title)).toEqual(['Query 1', 'more']);
   });
 
+  it('saves the question with the query', async () => {
+    await ai.write(work.active(), 'all cities', false);
+    expect(work.active().question).toBe('all cities');
+    await ai.write(work.active(), 'only large ones', true);
+    // Not used yet, so not part of it.
+    expect(work.active().question).toBe('all cities');
+    answer = async () => said('SELECT 3');
+    await ai.write(work.active(), 'only large ones', true);
+    ai.apply(work.activeId());
+    await ai.fix(work.active(), 'bad', 'typed meanwhile');
+    ai.apply(work.activeId());
+    expect(work.active().question).toBe('all cities\nonly large ones');
+    work.save(work.active(), 'Mine');
+    expect(work.saved()[0].question).toBe('all cities\nonly large ones');
+    work.close(work.activeId());
+    work.openSaved(work.saved()[0]);
+    expect(work.active().question).toBe('all cities\nonly large ones');
+    // Another query in the same tab does not inherit it.
+    work.patch(work.activeId(), { text: '', saved: undefined });
+    work.openText('ASK {}');
+    expect(work.active()).toMatchObject({ text: 'ASK {}', question: undefined });
+  });
+
   it('keeps what was typed while the model was writing', async () => {
     let done!: (h: SparqlHelp) => void;
     answer = () => new Promise((r) => (done = r));

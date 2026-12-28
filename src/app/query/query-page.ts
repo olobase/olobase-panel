@@ -103,7 +103,7 @@ export class QueryPage {
   });
   protected readonly savedShown = computed(() => {
     const words = this.savedFilter().trim().toLocaleLowerCase();
-    return this.work.saved().filter((s) => !words || `${s.name}\n${s.text}`.toLocaleLowerCase().includes(words));
+    return this.work.saved().filter((s) => !words || `${s.name}\n${s.question ?? ''}\n${s.text}`.toLocaleLowerCase().includes(words));
   });
 
   protected readonly drawerTitles = { ai: 'Ask AI', builder: 'Query builder', saved: 'Saved queries', examples: 'Examples', help: 'Help' };
@@ -185,14 +185,15 @@ export class QueryPage {
 
   protected edited(text: string): void {
     const t = this.tab();
-    if (t.text !== text) this.work.patch(t.id, { text });
+    // An emptied tab starts over.
+    if (t.text !== text) this.work.patch(t.id, text.trim() ? { text } : { text, question: undefined });
   }
 
   protected build(spec: BuilderSpec): void {
     const model = this.model();
     if (!model) return;
     const text = isEmpty(spec) ? '' : buildQuery(spec, model);
-    this.work.patch(this.tab().id, { spec, text, built: text });
+    this.work.patch(this.tab().id, { spec, text, built: text, question: undefined });
   }
 
   protected buildInNewTab(): void {

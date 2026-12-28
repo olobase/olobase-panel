@@ -10,6 +10,8 @@ export interface Help {
   busy: boolean;
   task: SparqlHelpRequest['task'];
   question: string;
+  /** It was about the query in the tab. */
+  change: boolean;
   error: string;
   answer: SparqlHelp | null;
   /** `shown`: waits for the user's decision; `none`: no query to decide on. */
@@ -153,11 +155,18 @@ export class AiHelp {
     this.aborts.get(tabId)?.abort();
   }
 
-  /** Puts the answer's query in its tab. The editor's undo brings the old text back. */
+  /**
+   * Puts the answer's query in its tab, with the question it answers. The
+   * editor's undo brings the old text back.
+   */
   apply(tabId: string): void {
-    const text = this.of(tabId)?.answer?.query;
+    const help = this.of(tabId);
+    const text = help?.answer?.query;
     if (!text) return;
-    this.work.patch(tabId, { text });
+    const before = this.work.tabs().find((t) => t.id === tabId)?.question;
+    // A change adds to what was asked before; a correction asks nothing new.
+    const question = help.task !== 'write' ? before : help.change && before ? `${before}\n${help.question}` : help.question;
+    this.work.patch(tabId, { text, question });
     this.patch(tabId, { query: 'applied' });
   }
 
@@ -174,7 +183,7 @@ export class AiHelp {
     if (this.of(tabId)?.busy) return;
     const abort = new AbortController();
     this.aborts.set(tabId, abort);
-    const start: Help = { busy: true, task: request.task, question: request.question ?? '', error: '', answer: null, query: 'none' };
+    const start: Help = { busy: true, task: request.task, question: request.question ?? '', change: !!request.query, error: '', answer: null, query: 'none' };
     this.helps.update((all) => ({ ...all, [tabId]: start }));
     try {
       const body = { ...request, lang: this.settings.lang(), provider: this.provider()?.id, model: this.model() || undefined };

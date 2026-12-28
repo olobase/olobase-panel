@@ -198,11 +198,19 @@ export class AiPanel {
   });
 
   constructor() {
-    // Each tab shows the question asked in it.
+    // Each tab shows the question asked in it, or saved with its query.
+    let shown = '';
+    const saved = computed(() => this.work.active()?.question);
     effect(() => {
-      this.work.activeId();
+      const [id, before] = [this.work.activeId(), saved()];
       untracked(() => {
-        const asked = this.ai.current()?.question;
+        const help = this.ai.current();
+        // Just answered here: the field may have the next question already.
+        const answered = id === shown && help?.query === 'applied';
+        shown = id;
+        if (answered) return;
+        const current = help?.busy || help?.answer?.query ? help.question : '';
+        const asked = current || before || help?.question;
         if (asked) this.question.set(asked);
       });
     });

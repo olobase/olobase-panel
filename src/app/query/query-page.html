@@ -89,7 +89,9 @@
                   <input #name type="text" aria-label="New name" [value]="s.name" obFocus
                     (keydown.enter)="endRenameSaved(s, name.value)" (keydown.escape)="renamingSaved.set('')" (blur)="endRenameSaved(s, name.value)" />
                 } @else {
-                  <button type="button" class="open" (click)="work.openSaved(s)"><strong>{{ s.name }}</strong><span class="muted">{{ when(s.updated) }}</span></button>
+                  <button type="button" class="open" (click)="work.openSaved(s)"><strong>{{ s.name }}</strong>
+                    @if (s.question && s.question !== s.name) { <span class="question" [title]="s.question">{{ s.question }}</span> }
+                    <span class="muted">{{ when(s.updated) }}</span></button>
                   <span class="acts">
                     <button type="button" (click)="renamingSaved.set(s.id)" [attr.aria-label]="'Rename ' + s.name">Rename</button>
                     <button type="button" (click)="deleteSaved(s)" [attr.aria-label]="'Delete ' + s.name">Delete</button>

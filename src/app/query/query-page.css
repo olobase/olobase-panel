@@ -47,6 +47,7 @@ aside table code { overflow-wrap: anywhere; }
 .open:hover { background: var(--chip); }
 .open strong { font-weight: 500; }
 .open .muted { font-size: 0.85rem; }
+.open .question { font-size: 0.85rem; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .acts { display: flex; flex: none; }
 .acts button { border: 0; background: none; padding: 0 0.35rem; height: 1.8rem; font-size: 0.84rem; color: var(--link); }
 .acts button:hover { text-decoration: underline; }
