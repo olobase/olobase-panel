@@ -5,7 +5,6 @@
   </a>
   <h1>Query</h1>
   <span class="spacer"></span>
-  @if (feedback.url) { <button type="button" class="feedback" (click)="feedback.open.set(true)">Feedback</button> }
   <a class="back" routerLink="/">Back to the panel</a>
   <button type="button" class="icon" (click)="toggleTheme()"
     [title]="dark() ? 'Switch to light theme' : 'Switch to dark theme'"
@@ -51,6 +50,11 @@
     <button type="button" (click)="toggle('help')" [class.on]="drawer() === 'help'" [attr.aria-expanded]="drawer() === 'help'" title="Shortcuts and prefixes">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9.2a3 3 0 1 1 4.4 2.7c-1 .5-1.4 1.1-1.4 2.1M12 17.3v.2" /><circle cx="12" cy="12" r="9" /></svg>Help
     </button>
+    @if (feedback.url) {
+      <button type="button" (click)="feedback.open.set(true)" title="Write to the makers of Olobase">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 3.5V16H4z" /></svg>Feedback
+      </button>
+    }
   </nav>
 
   @if (drawer(); as d) {
