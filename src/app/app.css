@@ -38,12 +38,13 @@
   margin: 1.1rem 0 0.3rem; padding: 0 0.6rem; border: 0; font-size: 0.75rem; font-weight: 600;
   text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
 }
-.side a {
+.side a, .side button {
   display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.6rem; border-radius: 6px; font-size: 0.97rem;
   color: var(--ink-soft); text-decoration: none; white-space: nowrap;
 }
 .side svg { width: 1.3rem; height: 1.3rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.side a:hover { background: var(--chip); color: var(--ink); }
+.side button { height: auto; border: 0; background: none; font-weight: inherit; justify-content: flex-start; }
+.side a:hover, .side button:hover { background: var(--chip); color: var(--ink); }
 .side a.current { background: var(--accent-soft); color: var(--ink); }
 main {
   flex: 1; min-width: 0;
@@ -60,7 +61,8 @@ main {
   /* Icons above the names, in one row. */
   .side { width: auto; flex-direction: row; gap: 0; padding: 0.35rem 0.25rem; overflow-x: auto; }
   .side a { flex: 1 0 auto; flex-direction: column; gap: 0.15rem; padding: 0.4rem 0.25rem; font-size: 0.7rem; }
-  .side h2 { display: none; }
+  /* The round button at the bottom is enough here. */
+  .side h2, .side button { display: none; }
   main { border-left: 0; border-right: 0; padding: 1rem; }
   .brand span { display: none; }
   .brand { min-width: 0; }

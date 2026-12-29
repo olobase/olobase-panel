@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, inject, resource, signal } from '@angu
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { Api } from './core/api';
-import { siteConfig } from './core/site-config';
+import { Feedback } from './core/feedback';
 import { MemberEvents } from './core/member-events';
 import { Oidc } from './core/oidc';
 import { Settings, effectiveTheme } from './core/settings';
@@ -21,7 +21,7 @@ export class App {
 
   /** The page brings its own frame: no header and side menu (`data.full`). */
   protected readonly full = signal(false);
-  protected readonly feedback = !!siteConfig().feedback;
+  protected readonly feedback = inject(Feedback);
 
   private readonly api = inject(Api);
   /** Bumped every minute and on every navigation, to look for new sign-ups. */
