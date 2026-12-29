@@ -19,7 +19,7 @@
   @if (mode() === 'form') {
    <div class="form" (input)="recheck()" (change)="recheck()" (click)="recheck()">
     <!-- Terms -->
-    <section>
+    <section class="card">
       <h2>Labels and descriptions</h2>
       <table class="terms">
         <thead>
@@ -29,9 +29,9 @@
           @for (t of terms(); track t.lang; let i = $index) {
             <tr [class.invalid-row]="error('term:' + i) || error('lang:' + i)">
               <td><code>{{ t.lang }}</code></td>
-              <td><input [value]="t.label" (input)="setTerm(i, 'label', $any($event.target).value)" [attr.aria-label]="'Label (' + t.lang + ')'" [placeholder]="expectedLangs().includes(t.lang) ? 'expected' : ''" /></td>
-              <td><input [value]="t.description" (input)="setTerm(i, 'description', $any($event.target).value)" [attr.aria-label]="'Description (' + t.lang + ')'" /></td>
-              <td><textarea [rows]="lines(t.aliases)" [value]="t.aliases" (input)="setTerm(i, 'aliases', $any($event.target).value)" [attr.aria-label]="'Aliases (' + t.lang + ')'"></textarea></td>
+              <td data-name="Label"><input [value]="t.label" (input)="setTerm(i, 'label', $any($event.target).value)" [attr.aria-label]="'Label (' + t.lang + ')'" [placeholder]="expectedLangs().includes(t.lang) ? 'expected' : ''" /></td>
+              <td data-name="Description"><input [value]="t.description" (input)="setTerm(i, 'description', $any($event.target).value)" [attr.aria-label]="'Description (' + t.lang + ')'" /></td>
+              <td data-name="Also known as (one per line)"><textarea [rows]="lines(t.aliases)" [value]="t.aliases" (input)="setTerm(i, 'aliases', $any($event.target).value)" [attr.aria-label]="'Aliases (' + t.lang + ')'"></textarea></td>
               <td><button type="button" class="remove" [attr.aria-label]="'Remove the language ' + t.lang" [title]="'Remove all ' + t.lang + ' terms'" (click)="removeLanguage(i)">Remove</button></td>
             </tr>
             @if (error('lang:' + i) ?? error('term:' + i); as msg) {
@@ -49,7 +49,7 @@
 
     <!-- Property and schema settings -->
     @if (entityKind() === 'property') {
-      <section>
+      <section class="card">
         <h2>Property</h2>
         <div class="grid">
           <label for="datatype">Datatype</label>
@@ -72,23 +72,20 @@
       </section>
     }
     @if (entityKind() === 'schema') {
-      <section>
+      <section class="card">
         <h2>Schema</h2>
         <div class="grid">
           <label for="key">Key</label>
           <div><input id="key" [(ngModel)]="key" [class.invalid]="error('key')" />@if (error('key'); as msg) { <div class="field-error">{{ msg }}</div> }</div>
         </div>
-        <ob-schema-editor [appliesTo]="appliesTo" [fields]="fields" (appliesToChange)="appliesTo = $event; recheck()" (fieldsChange)="fields = $event; recheck()"
-          [appliesError]="error('applies')" [fieldsError]="error('fields')" [includeSubtypes]="includeSubtypes" (includeSubtypesChange)="includeSubtypes = $event; recheck()" [languages]="languages" (languagesChange)="languages = $event; recheck()" [propertyLabel]="labelFn" [defaultTypeKey]="typeKey() ?? 'instance_of'" />
-        @if (error('languages'); as msg) { <div class="field-error">{{ msg }}</div> }
-        @if (error('applies'); as msg) { <div class="field-error">{{ msg }}</div> }
-        @if (error('fields'); as msg) { <div class="field-error">{{ msg }}</div> }
       </section>
+      <ob-schema-editor [appliesTo]="appliesTo" [fields]="fields" (appliesToChange)="appliesTo = $event; recheck()" (fieldsChange)="fields = $event; recheck()"
+          [appliesError]="error('applies')" [fieldsError]="error('fields')" [languagesError]="error('languages')" [includeSubtypes]="includeSubtypes" (includeSubtypesChange)="includeSubtypes = $event; recheck()" [languages]="languages" (languagesChange)="languages = $event; recheck()" [propertyLabel]="labelFn" [defaultTypeKey]="typeKey() ?? 'instance_of'" />
     }
 
     <!-- Statements -->
     @if (entityKind() !== 'schema') {
-      <section>
+      <section class="card">
         <h2>Statements</h2>
         @if (entityKind() === 'item' && schemas().length) {
           @if (applicableSchemas().length) {
@@ -252,7 +249,8 @@
   }
 
   <!-- Save -->
-  <form class="save" (submit)="$event.preventDefault(); save()">
+  <form class="save card" (submit)="$event.preventDefault(); save()">
+    <h2>{{ creating() ? 'Create' : 'Save' }}</h2>
     <label for="comment">Summary of your change</label>
     <input id="comment" name="comment" [(ngModel)]="comment" maxlength="500" placeholder="optional" />
     <div class="buttons">

@@ -53,34 +53,25 @@ function toJson(f: Field, nested = false): SchemaField {
   selector: 'ob-schema-editor',
   imports: [EntityPicker, PropertyAdd],
   template: `
-    @if (raw()) {
-      <div class="grid">
-        <label for="applies">Applies to</label>
-        <textarea id="applies" rows="3" class="mono" [value]="appliesTo()" (input)="appliesToChange.emit(str($event))" [class.invalid]="!!appliesError()"
-          placeholder='{ "instance_of": ["E3"] }'></textarea>
-        <label for="fields">Fields</label>
-        <textarea id="fields" rows="12" class="mono" [value]="fields()" (input)="fieldsChange.emit(str($event))" [class.invalid]="!!fieldsError()"
-          placeholder='[{ "property": "start_time", "type": "time", "required": true }]'></textarea>
-      </div>
-      <p class="muted small">
-        <button type="button" class="link" (click)="toVisual()">Back to the form</button>
-        @if (parseError()) { <span class="err"> · {{ parseError() }}</span> }
-      </p>
-    } @else {
-      <h3>Applies to</h3>
-      <div class="applies">
-        <span>Items whose</span>
-        <input class="key" [value]="typeKey()" (change)="setTypeKey(str($event))" aria-label="Type property (key)" title="The type property, by key" />
-        <span>is</span>
-        @for (id of types(); track id) {
-          <span class="chip">{{ labelOf(id) }} <code>{{ id }}</code>
-            <button type="button" class="x" [attr.aria-label]="'Remove ' + labelOf(id)" (click)="removeType(id)">×</button></span>
-        }
-        <ob-entity-picker class="picker" kind="item" hint="Add a type, e.g. event" [value]="''" (valueChange)="addType($event)" />
-      </div>
-      @if (!types().length) { <p class="err small">Choose at least one type: the form uses the schema for items of these types.</p> }
-    }
-
+    <section class="card">
+      <h2>Applies to</h2>
+      @if (raw()) {
+        <textarea rows="3" class="mono" [value]="appliesTo()" (input)="appliesToChange.emit(str($event))" [class.invalid]="!!appliesError()"
+          placeholder='{ "instance_of": ["E3"] }' aria-label="Applies to, as JSON"></textarea>
+      } @else {
+        <div class="applies">
+          <span>Items whose</span>
+          <input class="key" [value]="typeKey()" (change)="setTypeKey(str($event))" aria-label="Type property (key)" title="The type property, by key" />
+          <span>is</span>
+          @for (id of types(); track id) {
+            <span class="chip">{{ labelOf(id) }} <code>{{ id }}</code>
+              <button type="button" class="x" [attr.aria-label]="'Remove ' + labelOf(id)" (click)="removeType(id)">×</button></span>
+          }
+          <ob-entity-picker class="picker" kind="item" hint="Add a type, e.g. event" [value]="''" (valueChange)="addType($event)" />
+        </div>
+        @if (!types().length) { <p class="err small">Choose at least one type: the form uses the schema for items of these types.</p> }
+      }
+      @if (appliesError(); as msg) { <p class="err small">⚠ {{ msg }}</p> }
       <label class="check">
         <input type="checkbox" [checked]="includeSubtypes()" (change)="includeSubtypesChange.emit(checked($event))" />
         Include subtypes
@@ -91,8 +82,10 @@ function toJson(f: Field, nested = false): SchemaField {
           A type is a subtype if it has a <code>{{ k }}</code> statement{{ includeSubtypes() && !properties.find(k) ? '; that property does not exist yet.' : '.' }}
         }
       </p>
+    </section>
 
-      <h3>Labels expected in <span class="muted small">optional</span></h3>
+    <section class="card">
+      <h2>Labels expected in <span class="muted small">optional</span></h2>
       <div class="applies">
         @for (l of languages(); track l) {
           <span class="chip"><code class="lang">{{ l }}</code>
@@ -101,13 +94,23 @@ function toJson(f: Field, nested = false): SchemaField {
         <input #lang class="newlang" placeholder="Language, e.g. tr" aria-label="Add a language" (keydown.enter)="$event.preventDefault(); addLanguage(lang)" />
         <button type="button" (click)="addLanguage(lang)">Add</button>
       </div>
-      @if (languageError(); as msg) { <p class="err small">{{ msg }}</p> }
+      @if (languageError() || languagesError(); as msg) { <p class="err small">⚠ {{ msg }}</p> }
       <p class="muted small hint">The form opens a row for each of these languages, and a missing label is a warning.</p>
+    </section>
 
-    @if (!raw()) {
-      <h3>Fields <span class="muted small">in form order</span></h3>
+    <section class="card">
+      <h2>Fields <span class="muted small">in form order</span></h2>
+      @if (fieldsError(); as msg) { <p class="err small">⚠ {{ msg }}</p> }
+    @if (raw()) {
+      <textarea rows="12" class="mono" [value]="fields()" (input)="fieldsChange.emit(str($event))" [class.invalid]="!!fieldsError()"
+        placeholder='[{ "property": "start_time", "type": "time", "required": true }]' aria-label="Fields, as JSON"></textarea>
+      <p class="muted small last">
+        <button type="button" class="link" (click)="toVisual()">Back to the form</button>
+        @if (parseError()) { <span class="err"> · {{ parseError() }}</span> }
+      </p>
+    } @else {
       @if (list().length) {
-        <table class="fields">
+        <div class="scroll"><table class="fields">
           <thead><tr><th>Property</th><th>Required</th><th>Several values</th><th title="Warn when a value has no reference">Source expected</th><th>Linked items should be</th><th></th></tr></thead>
           <tbody>
             @for (f of list(); track f.property; let i = $index, first = $first, last = $last) {
@@ -152,19 +155,21 @@ function toJson(f: Field, nested = false): SchemaField {
               </tr>
             }
           </tbody>
-        </table>
+        </table></div>
       } @else {
         <p class="muted">No fields yet.</p>
       }
       <div class="add"><span class="muted small">Add a field:</span><ob-property-add (added)="addField($event)" /></div>
-      <p class="muted small">
+      <p class="muted small last">
         New keys become new properties when the schema is saved.
         <button type="button" class="link" (click)="raw.set(true)">Edit as JSON</button>
       </p>
     }
+    </section>
   `,
   styles: `
-    h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
+    .last { margin-bottom: 0; }
+    textarea { width: 100%; }
     .applies { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
     .check { display: flex; gap: 0.45rem; align-items: center; margin: 0.8rem 0 0; font-weight: 500; }
     .check input { margin: 0; }
@@ -196,12 +201,17 @@ function toJson(f: Field, nested = false): SchemaField {
     .icon { padding: 0 0.45rem; }
     td strong + code, .chip > .muted { margin-left: 0.35rem; }
     .add { margin-top: 0.6rem; max-width: 36rem; }
-    .grid { display: grid; grid-template-columns: 7rem 1fr; gap: 0.5rem; }
     .mono { font-family: var(--font-mono); }
     .invalid { border-color: var(--danger); }
     .err { color: var(--danger); }
     .small { font-size: 0.85rem; }
     button.link { background: none; border: none; color: var(--link); padding: 0 0.2rem; height: auto; }
+    @media (max-width: 760px) {
+      .scroll { overflow-x: auto; }
+      .scroll table { min-width: 44rem; }
+      .qbox > ob-property-add { min-width: 0; }
+      :host ::ng-deep ob-property-add .row { flex-wrap: wrap; }
+    }
   `,
 })
 export class SchemaEditor implements OnInit {
@@ -213,6 +223,7 @@ export class SchemaEditor implements OnInit {
   readonly fields = input<string>('');
   readonly appliesError = input<string | undefined>(undefined);
   readonly fieldsError = input<string | undefined>(undefined);
+  readonly languagesError = input<string | undefined>(undefined);
   /** A property's label, by key or ID. */
   readonly propertyLabel = input<(p: string) => string>((p) => p);
   /** The installation's type property key, for new schemas. */
