@@ -228,12 +228,12 @@ input[type='checkbox']:focus-visible { outline: 2px solid var(--accent); outline
 input[type='checkbox']:disabled { opacity: 0.5; cursor: default; }
 input[type='radio'] { accent-color: var(--accent); }
 
-/* A section of a form: one frame, its title in a tinted strip. Not nested;
+/* A section of a form: one frame, a line under its title. Not nested;
    inside, thin lines are enough. */
-.card { margin: 1.25rem 0; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); padding: 0 1rem 1rem; }
+.card { margin: 1.25rem 0; border: 1px solid var(--line-strong); background: var(--surface); padding: 0 1rem 1rem; }
 .card > h2 {
   margin: 0 -1rem 1rem; padding: 0.6rem 1rem; font-size: 1.05rem;
-  border-bottom: 1px solid var(--line-strong); border-radius: 7px 7px 0 0; background: var(--bg);
+  border-bottom: 1px solid var(--line-strong);
 }
 .card > h2 .muted { font-weight: 400; }
 @media (max-width: 760px) {
