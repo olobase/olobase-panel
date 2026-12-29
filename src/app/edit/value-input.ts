@@ -59,10 +59,10 @@ export function emptyValue(datatype: Datatype, lang: string): Value {
             <input class="lang" type="text" [value]="v.lang" (input)="patch({ lang: str($event) })" aria-label="Language" title="Language (BCP 47)" />
           }
           @case ('quantity') {
-            <ob-quantity-input [q]="v" [labels]="labels()" [property]="property()" (change)="patch($event)" />
+            <ob-quantity-input [q]="v" [labels]="labels()" [property]="property()" (edited)="patch($event)" />
           }
           @case ('time') {
-            <ob-time-input [t]="v" (change)="patch($event)" />
+            <ob-time-input [t]="v" (edited)="patch($event)" />
           }
           @case ('globe_coordinate') {
             <input class="num" type="number" step="any" placeholder="Latitude" [value]="isNaN(v.lat) ? '' : v.lat" (input)="patch({ lat: num($event) })" aria-label="Latitude" />

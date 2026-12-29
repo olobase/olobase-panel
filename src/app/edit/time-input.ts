@@ -109,7 +109,8 @@ function precisionOf(value: string): Precision | undefined {
 })
 export class TimeInput {
   readonly t = input.required<Time>();
-  readonly change = output<Partial<Time>>();
+  // Not `change`: the DOM event of that name bubbles up to the host too.
+  readonly edited = output<Partial<Time>>();
   private readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
 
   protected readonly precisions = PRECISIONS;
@@ -222,7 +223,7 @@ export class TimeInput {
   }
 
   protected emit(change: Partial<Time>): void {
-    this.change.emit(change);
+    this.edited.emit(change);
   }
 
   protected str(e: Event): string {
