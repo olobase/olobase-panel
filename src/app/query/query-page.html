@@ -5,6 +5,7 @@
   </a>
   <h1>Query</h1>
   <span class="spacer"></span>
+  @if (feedback.url) { <button type="button" class="feedback" (click)="feedback.open.set(true)">Feedback</button> }
   <a class="back" routerLink="/">Back to the panel</a>
   <button type="button" class="icon" (click)="toggleTheme()"
     [title]="dark() ? 'Switch to light theme' : 'Switch to dark theme'"

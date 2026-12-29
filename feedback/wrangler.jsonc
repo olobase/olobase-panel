@@ -1,0 +1,15 @@
+{
+  // The service behind the panel's Feedback button. See README.md.
+  "name": "olobase-feedback",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "feedback.olobase.org", "custom_domain": true }],
+  "vars": { "FROM": "feedback@olobase.org" },
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["feedback@olobase.org"] }],
+  "ratelimits": [
+    { "name": "PER_ADDRESS", "namespace_id": "4301", "simple": { "limit": 3, "period": 60 } },
+    { "name": "OVERALL", "namespace_id": "4302", "simple": { "limit": 30, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
+}

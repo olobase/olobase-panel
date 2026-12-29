@@ -3,6 +3,7 @@ import { Component, DestroyRef, Directive, ElementRef, afterNextRender, computed
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { Api } from '../core/api';
+import { Feedback } from '../core/feedback';
 import { Settings, effectiveTheme } from '../core/settings';
 import { AiHelp } from './ai-help';
 import { AiPanel } from './ai-panel';
@@ -67,6 +68,7 @@ export class QueryPage {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly settings = inject(Settings);
+  protected readonly feedback = inject(Feedback);
   protected readonly work = inject(QueryWorkspace);
   protected readonly ai = inject(AiHelp);
   private readonly editor = viewChild.required(SparqlEditor);
