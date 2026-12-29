@@ -22,6 +22,16 @@ const model = new Model({
   ],
 });
 
+describe('subtypes', () => {
+  const schema = { ...model.data.schemas[0], include_subtypes: true, fields: [{ property: 'P3', type: 'item' as const, target: { P1: ['E4'] } }] };
+  const sub = new Model({ ...model.data, schemas: [schema], subtype_property: 'P9' });
+  it('knows the schema of a type stated with its subtypes', () => {
+    for (const p of ['obd:P1', 'obd:P1/obd:P9*']) expect(sub.schemasFor(`SELECT * WHERE { ?e ${p} obe:E3 . ?e `, '?e')).toHaveLength(1);
+    expect(sub.schemasFor('SELECT * WHERE { ?e obd:P1/obd:P3* obe:E3 . ?e ', '?e')).toEqual([]);
+    expect(sub.targetsOf('P3')).toEqual({ targets: ['E4'], subtypes: true });
+  });
+});
+
 describe('triples', () => {
   it('follows ; and , and skips filters', () => {
     expect(triples('SELECT * WHERE { ?e obd:P1 obe:E3 ; obp:P3 ?st , ?st2 . FILTER(?x = 1) ?st obv:P3 ?o }')).toEqual([

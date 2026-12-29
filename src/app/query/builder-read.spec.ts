@@ -65,6 +65,24 @@ describe('readQuery', () => {
     }
   });
 
+  it('reads subtypes only for a schema that includes them', () => {
+    const sub = new Model({
+      properties: [...model.data.properties, { id: 'P9', key: 'subclass_of', datatype: 'item' }],
+      schemas: [
+        { id: 'S1', applies_to: { P1: ['E3'] }, include_subtypes: true, fields: [] },
+        { id: 'S2', applies_to: { P1: ['E3', 'E4'] }, include_subtypes: true, fields: [] },
+        { id: 'S3', applies_to: { P1: ['E5'] }, fields: [] },
+      ],
+      subtype_property: 'P9',
+    });
+    const back = (q: string) => readQuery(q, sub);
+    for (const s of ['S1', 'S2', 'S3']) expect(back(buildQuery(spec({ schema: s, columns: ['P7'] }), sub))).toMatchObject({ schema: s, columns: ['P7'], conditions: [] });
+    // The exact type is a condition, not the schema.
+    expect(back('SELECT ?item WHERE { ?item obd:P1 obe:E3 }')).toMatchObject({ schema: '', conditions: [{ property: 'P1', op: 'is', value: 'E3' }] });
+    for (const path of ['obd:P1/obd:P9* obe:E5', 'obd:P1/obd:P7* obe:E3', 'obd:P1/obd:P9 obe:E3', 'obd:P7/obd:P9* obe:E3', 'obd:P1/obd:P9* ?t'])
+      expect(back(`SELECT ?item WHERE { ?item ${path} }`), path).toBeNull();
+  });
+
   it('fills the form as it was: boxes stay boxes', () => {
     const forms: Partial<BuilderSpec>[] = [
       { schema: 'S1', columns: ['P2', 'P4', 'P7'], columnLangs: { P4: ['en'], P7: ['en'] }, required: ['P4', 'P7'] },

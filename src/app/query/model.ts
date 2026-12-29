@@ -83,17 +83,21 @@ export class Model {
     return `${name}${p.key && p.key !== name ? ` (${p.key})` : ''} · ${p.datatype}`;
   }
 
+  /** From an item to the types it counts as for the schema: `obd:P1`, with subtypes `obd:P1/obd:P18*`. */
+  typePath(schema: ModelSchema, property: string): string {
+    const sub = schema.include_subtypes && this.data.subtype_property;
+    return `obd:${property}${sub ? `/obd:${sub}*` : ''}`;
+  }
+
   /** The schemas whose `applies_to` the query states for `subject`. */
   schemasFor(src: string, subject: string): ModelSchema[] {
     const stated = new Set(
       triples(src)
         .filter(([s]) => s === subject)
-        .map(([, p, o]) => [pname(p), pname(o)] as const)
-        .filter(([p, o]) => p?.prefix === 'obd' && o?.prefix === 'obe')
-        .map(([p, o]) => `${p!.local} ${o!.local}`),
+        .map(([, p, o]) => `${p} ${o}`),
     );
     return this.data.schemas.filter((s) =>
-      Object.entries(s.applies_to ?? {}).some(([p, items]) => items.some((e) => stated.has(`${p} ${e}`))),
+      Object.entries(s.applies_to ?? {}).some(([p, items]) => items.some((e) => stated.has(`obd:${p} obe:${e}`) || stated.has(`${this.typePath(s, p)} obe:${e}`))),
     );
   }
 
@@ -124,6 +128,14 @@ export class Model {
   /** `subject` is a quantity value node: `?x obvn:P5 subject` (or obqn:, obrn:). */
   isQuantityNode(src: string, subject: string): boolean {
     return triples(src).some(([, p, o]) => o === subject && /^ob(vn|qn|rn):P\d+$/.test(p));
+  }
+
+  /** The types the schemas expect as values of `property`; with their subtypes if one of those schemas includes them. */
+  targetsOf(property: string): { targets: string[]; subtypes: boolean } {
+    const expecting = this.data.schemas
+      .map((s) => ({ s, targets: s.fields.filter((f) => f.property === property).flatMap((f) => Object.values(f.target ?? {}).flat()) }))
+      .filter((x) => x.targets.length);
+    return { targets: expecting.flatMap((x) => x.targets), subtypes: expecting.some((x) => x.s.include_subtypes) };
   }
 
   /** The schema fields for `property`, across all schemas. */

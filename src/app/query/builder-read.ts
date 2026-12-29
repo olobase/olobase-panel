@@ -49,7 +49,7 @@ interface Query {
 }
 
 const TOKEN =
-  /(?:\s+|#[^\n]*)|((?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')(?:@[A-Za-z][\w-]*|\^\^[A-Za-z][\w-]*:\w+)?|<[^\s<>"{}|\\^`]*>|[?$]\w+|[A-Za-z][\w-]*:[\w-]*|[+-]?\d+(?:\.\d+)?(?!\w)|[A-Za-z_]\w*|&&|\|\||[<>!]=|[{}().,;=<>])/y;
+  /(?:\s+|#[^\n]*)|((?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')(?:@[A-Za-z][\w-]*|\^\^[A-Za-z][\w-]*:\w+)?|<[^\s<>"{}|\\^`]*>|[?$]\w+|[A-Za-z][\w-]*:[\w-]*|[+-]?\d+(?:\.\d+)?(?!\w)|[A-Za-z_]\w*|&&|\|\||[<>!]=|[{}().,;=<>/*])/y;
 
 function lex(src: string): string[] {
   const out: string[] = [];
@@ -159,7 +159,12 @@ class Parser {
   private triples(parts: Part[]): void {
     const s = this.next(/^\?/);
     do {
-      const p = this.next(/^(a|rdf:type|rdfs:label|obd:P\d+)$/);
+      let p = this.next(/^(a|rdf:type|rdfs:label|obd:P\d+)$/);
+      // The one path the form writes: a type or its subtypes, `obd:P1/obd:P18*`.
+      if (p.startsWith('obd:') && this.take('/')) {
+        p += `/${this.next(/^obd:P\d+$/)}*`;
+        this.need('*');
+      }
       do {
         const o = this.next(/^(\?|["'<]|ob:Item$|obe:[EP]\d+$)/);
         parts.push({ kind: 'triple', s, p: p === 'rdf:type' ? 'a' : p, o });
@@ -394,17 +399,22 @@ class Reader {
       this.addName(o, s, true);
       return;
     }
-    const property = p === 'rdfs:label' ? NAME : p.slice(4);
+    const property = p === 'rdfs:label' ? NAME : p.slice(4).split('/')[0];
     const type = this.datatype(property);
-    if (values && o === values.variable) {
+    if (p.includes('/')) {
+      // Only as a schema's "Items of type".
+      const items = values && o === values.variable ? values.items : [/^obe:(E\d+)$/.exec(o)?.[1] ?? no()];
       if (this.spec.schema) no();
-      this.spec.schema = this.schemaFor(property, values.items) ?? no();
+      this.spec.schema = this.schemaFor(p, items) ?? no();
+    } else if (values && o === values.variable) {
+      if (this.spec.schema) no();
+      this.spec.schema = this.schemaFor(p, values.items) ?? no();
     } else if (isVar(o)) {
       if (this.values.has(o) || o === this.main) no();
       this.values.set(o, { property, tests: [] });
     } else {
       const item = /^obe:([EP]\d+)$/.exec(o)?.[1];
-      const schema = item && !this.spec.schema && !values ? this.schemaFor(property, [item]) : undefined;
+      const schema = item && !this.spec.schema && !values ? this.schemaFor(p, [item]) : undefined;
       if (schema) this.spec.schema = schema;
       else this.add(property, 'is', this.constant(o, type));
     }
@@ -417,11 +427,12 @@ class Reader {
     return type === 'string' || type === 'external_id' ? stringOf(o) : no();
   }
 
-  private schemaFor(property: string, items: string[]): string | undefined {
+  /** The schema whose items `path` leads to these types for. */
+  private schemaFor(path: string, items: string[]): string | undefined {
     const wanted = [...new Set(items)].sort().join();
     return this.model.data.schemas.find((s) => {
       const types = Object.entries(s.applies_to ?? {}).filter(([, list]) => list.length);
-      return types.length === 1 && types[0][0] === property && [...types[0][1]].sort().join() === wanted;
+      return types.length === 1 && this.model.typePath(s, types[0][0]) === path && [...types[0][1]].sort().join() === wanted;
     })?.id;
   }
 

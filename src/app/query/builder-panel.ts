@@ -18,6 +18,7 @@ import { Model } from './model';
         <option value="">Any</option>
         @for (x of model().data.schemas; track x.id) { <option [value]="x.id" [selected]="x.id === s.schema">{{ x.label?.value ?? x.key ?? x.id }}</option> }
       </select>
+      @if (withSubtypes()) { <p class="muted small">Items of subtypes too.</p> }
     }
 
     <h3>Conditions</h3>
@@ -169,6 +170,11 @@ export class BuilderPanel {
   protected readonly adds = signal(0);
   /** Labels of the items in conditions. */
   protected readonly labels = signal<Record<string, string>>({});
+
+  /** The chosen schema covers subtypes, and there is a property for them. */
+  protected readonly withSubtypes = computed(
+    () => !!this.model().data.subtype_property && !!this.model().data.schemas.find((x) => x.id === this.spec().schema)?.include_subtypes,
+  );
 
   /** The fields of the chosen schema. */
   protected readonly fields = computed(() => this.model().data.schemas.find((x) => x.id === this.spec().schema)?.fields.map((f) => f.property) ?? []);

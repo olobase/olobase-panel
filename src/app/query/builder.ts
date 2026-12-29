@@ -244,14 +244,16 @@ export function buildQuery(spec: BuilderSpec, model: Model): string {
 
   const schema = model.data.schemas.find((s) => s.id === spec.schema);
   const types = Object.entries(schema?.applies_to ?? {}).filter(([, items]) => items.length);
-  const patterns = types.map(([p, items]) =>
-    items.length === 1
-      ? [`?item obd:${p} obe:${items[0]} .`]
-      : [`VALUES ?type { ${items.map((e) => `obe:${e}`).join(' ')} }`, `?item obd:${p} ?type .`],
-  );
+  const patterns = types.map(([p, items]) => {
+    const path = model.typePath(schema!, p);
+    return items.length === 1
+      ? [`?item ${path} obe:${items[0]} .`]
+      : [`VALUES ?type { ${items.map((e) => `obe:${e}`).join(' ')} }`, `?item ${path} ?type .`];
+  });
   if (patterns.length === 1) body.push(...patterns[0]);
   else if (patterns.length) body.push(patterns.map((lines) => `{ ${lines.join(' ')} }`).join(' UNION '));
-  if (patterns.length > 1 || patterns[0]?.length === 2) repeats = true;
+  // An item can have two of the types, or two subtypes of one.
+  if (patterns.length > 1 || patterns[0]?.length === 2 || patterns[0]?.[0].includes('*')) repeats = true;
 
   const usable = spec.conditions.filter((c) => c.property && !valueProblem(c, model));
   /** By property, and by languages when a property is tested in several. */

@@ -72,9 +72,9 @@ export function findingText(f: ReportFinding, label: (property: string) => strin
       @if (r.result; as res) {
         <p class="sum">
           @if (!res.checked) { There are no items of this type yet. }
-          @else if (!res.with_findings) { <strong>All {{ n(res.checked) }} items are as expected.</strong> }
-          @else { <strong>{{ n(res.with_findings) }} of {{ n(res.checked) }} items</strong> do not have everything. }
-          <span class="muted small">Checked {{ when(res.finished_at) }}.</span>
+          @else if (!res.with_findings) { <strong>{{ res.checked === 1 ? 'The only item is' : 'All ' + n(res.checked) + ' items are' }} as expected.</strong> }
+          @else { <strong>{{ n(res.with_findings) }} of {{ n(res.checked) }} items</strong> {{ res.with_findings === 1 ? 'does' : 'do' }} not have everything. }
+          <span class="muted small checked">Checked {{ when(res.finished_at) }}.</span>
         </p>
         @if (res.outdated) { <div class="notice info">The schema has changed since this check.</div> }
         @if (res.findings.length) {
@@ -119,6 +119,7 @@ export function findingText(f: ReportFinding, label: (property: string) => strin
     progress { accent-color: var(--brand); }
     .sum { margin: 0.75rem 0 0.5rem; }
     .small { font-size: 0.85rem; }
+    .checked { margin-left: 0.4rem; }
     .findings { list-style: none; padding: 0; margin: 0.5rem 0; border-top: 1px solid var(--line); }
     .findings > li { border-bottom: 1px solid var(--line); }
     .line { display: flex; gap: 0.5rem; width: 100%; height: auto; padding: 0.55rem 0.4rem; border: 0; border-radius: 0; background: none; text-align: left; justify-content: flex-start; font-weight: normal; color: var(--ink); }

@@ -114,7 +114,8 @@ export class QuantityInput implements OnInit {
   readonly labels = input<Record<string, string>>({});
   /** The property (ID or key), for the units it is used with. */
   readonly property = input<string>('');
-  readonly change = output<Partial<Quantity>>();
+  // Not `change`: the DOM event of that name bubbles up to the host too.
+  readonly edited = output<Partial<Quantity>>();
 
   private readonly suggestions = inject(UnitSuggestions);
   protected readonly units = signal<RecentUnit[]>(recentUnits());
@@ -149,12 +150,12 @@ export class QuantityInput implements OnInit {
     const a = parseDecimal(text);
     const t = this.sym();
     // Keep a symmetric range around the new amount.
-    if (a && t) this.change.emit({ amount: a, bounds: { lower: sub(a, t), upper: add(a, t) } });
-    else this.change.emit({ amount: a ?? text });
+    if (a && t) this.edited.emit({ amount: a, bounds: { lower: sub(a, t), upper: add(a, t) } });
+    else this.edited.emit({ amount: a ?? text });
   }
 
   protected async setUnit(id: string): Promise<void> {
-    this.change.emit({ unit: id || undefined });
+    this.edited.emit({ unit: id || undefined });
     if (!id) return;
     let label = this.labels()[id] ?? this.unitLabels()[id];
     if (!label) {
@@ -175,7 +176,7 @@ export class QuantityInput implements OnInit {
     if (!t || t.startsWith('-')) return this.rangeError.set('± takes a positive number.');
     if (!a) return this.rangeError.set('Write the amount first.');
     this.rangeError.set('');
-    this.change.emit({ bounds: { lower: sub(a, t), upper: add(a, t) } });
+    this.edited.emit({ bounds: { lower: sub(a, t), upper: add(a, t) } });
   }
 
   protected setBound(which: 'lower' | 'upper', text: string): void {
@@ -189,12 +190,12 @@ export class QuantityInput implements OnInit {
     } else {
       this.rangeError.set('');
     }
-    this.change.emit({ bounds });
+    this.edited.emit({ bounds });
   }
 
   protected clearBounds(): void {
     this.rangeError.set('');
-    this.change.emit({ bounds: undefined });
+    this.edited.emit({ bounds: undefined });
   }
 
   protected str(e: Event): string {

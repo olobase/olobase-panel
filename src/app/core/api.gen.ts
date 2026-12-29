@@ -1511,6 +1511,11 @@ export interface components {
     DataModel: {
       properties: components['schemas']['ModelProperty'][];
       schemas: components['schemas']['ModelSchema'][];
+      /**
+       * @description The property that makes a type a subtype of another, for schemas with `include_subtypes`; left out until it exists.
+       * @example P18
+       */
+      subtype_property?: string;
     };
     SignInProvider: {
       id: string;

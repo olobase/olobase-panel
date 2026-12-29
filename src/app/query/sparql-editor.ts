@@ -314,9 +314,9 @@ export class SparqlEditor implements OnDestroy {
           if (n.prefix === 'obp') {
             add({ label: `?${name}_statement`, detail: 'statement node', type: 'variable', section: 'Variables' });
           } else if (prop.datatype === 'item' && c.word && !/^[?$]/.test(c.word)) {
-            const targets = model.fieldsOf(prop.id).flatMap((f) => Object.values(f.target ?? {}).flat());
+            const { targets, subtypes } = model.targetsOf(prop.id);
             const text = c.word.replace(/^obe:/, '');
-            let found = targets.length ? await this.search(text, 'item', targets) : [];
+            let found = targets.length ? await this.search(text, 'item', targets, subtypes) : [];
             const section = found.length ? 'Expected types' : 'Items';
             if (!found.length) found = await this.search(text, 'item');
             for (const o of found) add({ ...o, label: `obe:${o.label}`, apply: `obe:${o.label}`, section });
@@ -500,9 +500,9 @@ export class SparqlEditor implements OnDestroy {
   }
 
   /** Entities (or properties) by label, alias, key or ID. */
-  private async search(text: string, kind?: EntityKind, types: string[] = []): Promise<Completion[]> {
+  private async search(text: string, kind?: EntityKind, types: string[] = [], subtypes = false): Promise<Completion[]> {
     try {
-      const page = await this.api.search(text, { kind, limit: 15, type: types.length ? types.join(',') : undefined });
+      const page = await this.api.search(text, { kind, limit: 15, type: types.length ? types.join(',') : undefined, subtypes: subtypes || undefined });
       return page.results.map((r) => ({
         label: r.id,
         displayLabel: r.label ? `${r.label.value}` : r.id,

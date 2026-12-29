@@ -35,6 +35,19 @@ describe('buildQuery', () => {
     expect(build({ schema: 'S3' })).toContain('{ ?item obd:P1 obe:E3 . } UNION { ?item obd:P7 obe:E4 . }');
   });
 
+  it('includes subtypes if the schema does', () => {
+    const schemas = [
+      { id: 'S1', applies_to: { P1: ['E3'] }, include_subtypes: true, fields: [] },
+      { id: 'S2', applies_to: { P1: ['E3', 'E4'] }, include_subtypes: true, fields: [] },
+    ];
+    const q = (schema: string, subtype_property?: string) =>
+      buildQuery({ ...emptySpec(), schema }, new Model({ ...model.data, schemas, subtype_property }));
+    expect(q('S1', 'P9')).toContain('SELECT DISTINCT ?item WHERE {\n  ?item obd:P1/obd:P9* obe:E3 .\n}');
+    expect(q('S2', 'P9')).toContain('?item obd:P1/obd:P9* ?type .');
+    // No such property yet, so there are no subtypes.
+    expect(q('S1')).toContain('SELECT ?item WHERE {\n  ?item obd:P1 obe:E3 .\n}');
+  });
+
   it('makes a range of two tests on one property and shows the value that passed', () => {
     const q = build({ conditions: [cond('P3', 'ge', '1000'), cond('P3', 'lt', '5000')], columns: ['P3'], sort: 'P3', descending: true });
     expect(q).toBe(
