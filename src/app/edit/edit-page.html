@@ -150,7 +150,7 @@
                             Reference {{ ri + 1 }}
                             <button type="button" class="link small" (click)="removeReference(p, i, ri)">remove</button>
                           </div>
-                          <ob-snak-map [map]="r" (mapChange)="setReference(p, i, ri, $event)" [labels]="labels()" addLabel="Add to this reference" [errors]="subErrors('ref:' + p + ':' + i + ':' + ri)" />
+                          <ob-snak-map [map]="r" (mapChange)="setReference(p, i, ri, $event)" [labels]="labels()" addLabel="Something else" hint="Where is this from? e.g. reference URL, stated in" [quick]="quickSources()" [errors]="subErrors('ref:' + p + ':' + i + ':' + ri)" />
                         </div>
                       }
                     }

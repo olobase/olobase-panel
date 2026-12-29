@@ -1,4 +1,4 @@
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 
 import { Datatype, ListEntry } from '../core/models';
 import { Properties } from '../core/properties';
@@ -34,7 +34,7 @@ function toKey(text: string): string {
       <div class="picker">
         <input
           type="text"
-          placeholder="Property: search, or type a new name"
+          [placeholder]="hint()"
           aria-label="Property"
           role="combobox"
           aria-autocomplete="list"
@@ -97,6 +97,8 @@ function toKey(text: string): string {
 export class PropertyAdd {
   private readonly properties = inject(Properties);
 
+  /** The text in the empty search field. */
+  readonly hint = input('Property: search, or type a new name');
   readonly added = output<{ property: string; datatype: Datatype }>();
 
   protected readonly datatypes = DATATYPES;

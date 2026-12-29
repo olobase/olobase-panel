@@ -10,6 +10,7 @@ import { Settings } from '../core/settings';
 import { EntityTabs } from '../pages/entity-tabs';
 import { FieldErrors, checkDraft, fieldOfPath, isBlank } from './checks';
 import { Side, describe, resolve } from './conflicts';
+import { ReferenceSuggestions, quickSources } from './reference-suggestions';
 import { SchemaEditor } from './schema-editor';
 import { FormSchema, applicable, expectations, expectedLanguages, itemValues, qualifierFields, targets, toFormSchema, typeProperty } from './schema-form';
 import { PropertyAdd } from './property-add';
@@ -59,6 +60,7 @@ export class EditPage {
   private readonly router = inject(Router);
   protected readonly settings = inject(Settings);
   protected readonly properties = inject(Properties);
+  private readonly referenceSuggestions = inject(ReferenceSuggestions);
 
   /** Set when editing. */
   readonly id = input<string>();
@@ -125,6 +127,9 @@ export class EditPage {
   protected readonly expected = computed(() => expectations(this.applicableSchemas()));
   /** The type property, e.g. `instance_of`; known once a schema is loaded. */
   protected readonly typeKey = computed(() => typeProperty(this.schemas()));
+  private readonly usedInReferences = signal<string[]>([]);
+  /** What a reference offers with one click. */
+  protected readonly quickSources = computed(() => quickSources(this.usedInReferences(), this.properties.all()));
   /** For the schema editor: a property's label by key. */
   protected readonly labelFn = (p: string) => this.propertyLabel(p);
   /** Properties already given an empty slot from a schema (not again after removal). */
@@ -195,6 +200,7 @@ export class EditPage {
       this.seededLangs = new Set();
       this.supertypes.set({});
       void this.loadSchemas();
+      void this.referenceSuggestions.used().then((ids) => this.usedInReferences.set(ids));
       if (id) {
         // The document as stored: with `lang` the server would leave out the
         // other languages' terms, and saving would then delete them. Labels
@@ -260,6 +266,7 @@ export class EditPage {
     const s = this.schemas().find((x) => x.id === id);
     const [typeKey, types] = Object.entries(s?.appliesTo ?? {})[0] ?? [];
     if (!typeKey || !types?.length) return;
+    if (itemValues(this.statements()[typeKey]).includes(types[0])) return;
     this.seeded.add(typeKey);
     this.statements.update((all) => ({
       ...all,
