@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Location } from '@angular/common';
+import { Injectable, inject } from '@angular/core';
 
 /**
  * What differs between where the panel runs: the browser now, a desktop
@@ -8,6 +9,8 @@ import { Injectable } from '@angular/core';
  */
 @Injectable({ providedIn: 'root' })
 export class Platform {
+  private readonly location = inject(Location);
+
   /** The redirect URI to register at a sign-in provider. */
   callbackUri(): string {
     return new URL('auth/callback', document.baseURI).href;
@@ -18,9 +21,9 @@ export class Platform {
     location.assign(url);
   }
 
-  /** The path of the page shown now, to come back to after signing in. */
+  /** The route of the page shown now (without the panel's own path), to come back to after signing in. */
   currentPath(): string {
-    return location.pathname + location.search;
+    return this.location.path();
   }
 
   /** Short-lived values that must survive the redirect to the provider and back. */
