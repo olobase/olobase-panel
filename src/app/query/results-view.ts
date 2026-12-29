@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, linkedSignal, output, signal, effect } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { csv, saveFile } from '../core/download';
 import { Api } from '../core/api';
 import { SparqlResults, SparqlTerm, Term } from '../core/models';
 import { Model } from './model';
@@ -155,17 +156,10 @@ export class ResultsView {
       body = JSON.stringify(this.result(), null, 2);
       type = 'application/sparql-results+json';
     } else {
-      const esc = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-      const lines = [this.vars().map(esc).join(',')];
-      for (const row of this.rows()) lines.push(this.vars().map((v) => esc(row[v]?.value ?? '')).join(','));
-      body = lines.join('\r\n') + '\r\n';
+      body = csv([this.vars(), ...this.rows().map((row) => this.vars().map((v) => row[v]?.value ?? ''))]);
       type = 'text/csv';
     }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([body], { type }));
-    a.download = `${this.name().replace(/[\\/:*?"<>|\s]+/g, '-')}.${format}`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    saveFile(`${this.name()}.${format}`, body, type);
   }
 
   /** `E5` for an entity or property IRI (obe:E5, obd:P1 …). */

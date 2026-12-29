@@ -2,12 +2,15 @@ import { Component, DestroyRef, computed, effect, inject, input, signal, untrack
 import { RouterLink } from '@angular/router';
 
 import { Api, ApiError } from '../core/api';
+import { csv, plainCell, saveFile } from '../core/download';
 import { formatDateTime } from '../core/format';
 import { ReportFinding, ReportItem, SchemaReport } from '../core/models';
 import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
 
 const PAGE = 50;
+/** The most the server gives at once. */
+const DOWNLOAD_PAGE = 500;
 const POLL_MS = 1000;
 
 /** The items of one opened finding. */
@@ -39,6 +42,20 @@ export function findingText(f: ReportFinding, label: (property: string) => strin
     case 'duplicate_external_id':
       return `${p} that another item has too`;
   }
+}
+
+/** The items of a finding as a table: ID, label, address of the page; with a shared external ID also that and who else has it. */
+export function reportRows(items: ReportItem[], base: string): string[][] {
+  const shared = items.some((i) => i.value !== undefined);
+  return [
+    ['item', 'label', 'url', ...(shared ? ['value', 'also'] : [])],
+    ...items.map((i) => [
+      i.id,
+      plainCell(i.label?.value ?? ''),
+      new URL(`entity/${i.id}`, base).href,
+      ...(shared ? [plainCell(i.value ?? ''), (i.same_as ?? []).map((s) => s.id).join(' ')] : []),
+    ]),
+  ];
 }
 
 /**
@@ -74,18 +91,23 @@ export function findingText(f: ReportFinding, label: (property: string) => strin
           @if (!res.checked) { There are no items of this type yet. }
           @else if (!res.with_findings) { <strong>{{ res.checked === 1 ? 'The only item is' : 'All ' + n(res.checked) + ' items are' }} as expected.</strong> }
           @else { <strong>{{ n(res.with_findings) }} of {{ n(res.checked) }} items</strong> {{ res.with_findings === 1 ? 'does' : 'do' }} not have everything. }
-          <span class="muted small checked">Checked {{ when(res.finished_at) }}.</span>
+          &ngsp;<span class="muted small">Checked {{ when(res.finished_at) }}.</span>
         </p>
         @if (res.outdated) { <div class="notice info">The schema has changed since this check.</div> }
         @if (res.findings.length) {
           <ul class="findings">
             @for (f of res.findings; track f.id) {
               <li>
-                <button type="button" class="line" [attr.aria-expanded]="!!open()[f.id]" (click)="toggle(f)">
-                  <span class="mark" aria-hidden="true">{{ open()[f.id] ? '▾' : '▸' }}</span>
+                <div class="row">
+                  <button type="button" class="line" [attr.aria-expanded]="!!open()[f.id]" (click)="toggle(f)">
+                    <span class="mark" aria-hidden="true">{{ open()[f.id] ? '▾' : '▸' }}</span>
+                    <svg class="warn" viewBox="0 0 24 24" width="17" height="17" role="img" aria-label="Warning"><path d="M12 4 2.8 20h18.4z M12 10v4.6 M12 17.3v.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
                   <span class="what">{{ text(f) }}</span>
-                  <span class="count">{{ n(f.items) }} <span class="muted">of {{ n(res.checked) }}</span></span>
-                </button>
+                    <span class="count">{{ n(f.items) }} <span class="muted">of {{ n(res.checked) }}</span></span>
+                  </button>
+                  <button type="button" class="csv" (click)="download(f)" [disabled]="downloading() !== null" [attr.aria-label]="'Download CSV: ' + text(f)">
+                    {{ downloading() === f.id ? 'Loading…' : 'Download CSV' }}</button>
+                </div>
                 @if (open()[f.id]; as list) {
                   <div class="items">
                     <ul>
@@ -119,11 +141,13 @@ export function findingText(f: ReportFinding, label: (property: string) => strin
     progress { accent-color: var(--brand); }
     .sum { margin: 0.75rem 0 0.5rem; }
     .small { font-size: 0.85rem; }
-    .checked { margin-left: 0.4rem; }
     .findings { list-style: none; padding: 0; margin: 0.5rem 0; border-top: 1px solid var(--line); }
     .findings > li { border-bottom: 1px solid var(--line); }
-    .line { display: flex; gap: 0.5rem; width: 100%; height: auto; padding: 0.55rem 0.4rem; border: 0; border-radius: 0; background: none; text-align: left; justify-content: flex-start; font-weight: normal; color: var(--ink); }
+    .row { display: flex; gap: 0.75rem; align-items: center; }
+    .csv { flex: none; height: auto; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+    .line { display: flex; gap: 0.5rem; flex: 1; min-width: 0; height: auto; padding: 0.55rem 0.4rem; border: 0; border-radius: 0; background: none; text-align: left; justify-content: flex-start; font-weight: normal; color: var(--ink); }
     .mark { width: 1rem; color: var(--muted); }
+    .warn { flex: none; align-self: center; color: var(--warn-ink); }
     .what { flex: 1; overflow-wrap: anywhere; }
     .count { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .items { padding: 0 0 0.7rem 1.9rem; }
@@ -150,6 +174,8 @@ export class SchemaReportView {
   protected readonly error = signal('');
   protected readonly busy = signal(false);
   protected readonly open = signal<Record<number, Listing>>({});
+  /** The finding whose list is being downloaded. */
+  protected readonly downloading = signal<number | null>(null);
   private timer?: ReturnType<typeof setTimeout>;
   /** Answers for a schema that is no longer shown are dropped. */
   private seq = 0;
@@ -225,6 +251,31 @@ export class SchemaReportView {
       if (this.open()[f.id]) this.patch(f.id, { items: [...before.items, ...page.items], next: page.next, loading: false });
     } catch (e) {
       if (this.open()[f.id]) this.patch(f.id, { ...before, loading: false, error: message(e) });
+    }
+  }
+
+  /** All items of a finding, for a spreadsheet. */
+  protected async download(f: ReportFinding): Promise<void> {
+    if (this.downloading() !== null) return;
+    this.downloading.set(f.id);
+    this.error.set('');
+    const seq = this.seq;
+    try {
+      const items: ReportItem[] = [];
+      let next: string | null = null;
+      do {
+        const page: { items: ReportItem[]; next: string | null } = await this.api.schemaReportItems(this.id(), f.id, { after: next ?? undefined, limit: DOWNLOAD_PAGE });
+        // Another schema, or a new check, in the meantime.
+        if (seq !== this.seq) return;
+        items.push(...page.items);
+        next = page.next;
+      } while (next);
+      // With a byte order mark, Excel reads the letters of all languages.
+      saveFile(`${this.id()} ${this.text(f)}.csv`, '\uFEFF' + csv(reportRows(items, document.baseURI)), 'text/csv');
+    } catch (e) {
+      if (seq === this.seq) this.error.set(message(e));
+    } finally {
+      this.downloading.set(null);
     }
   }
 

@@ -374,6 +374,9 @@ export class EditPage {
       const doc = JSON.parse(this.sourceText()) as Entity;
       if (doc.kind !== this.entityKind()) throw new Error(`The kind cannot change here (it is “${this.entityKind()}”).`);
       const labels = this.labels();
+      // The source leaves out what is empty: offer the schemas' fields again.
+      this.seeded = new Set();
+      this.seededLangs = new Set();
       this.fill({ ...doc, id: this.id() ?? '', rev: this.baseRev() ?? 0 });
       this.labels.set(labels);
       this.failure.set(null);
