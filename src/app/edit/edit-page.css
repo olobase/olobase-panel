@@ -72,10 +72,7 @@ tr.err td { padding-top: 0; }
 .box { border-left: 2px solid var(--line-strong); padding: 0.2rem 0 0.3rem 0.7rem; }
 .box-title { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 0.3rem; display: flex; gap: 0.6rem; align-items: baseline; }
 .box-title button.link { text-transform: none; letter-spacing: 0; font-weight: 400; }
-.sub-actions { display: flex; gap: 1rem; opacity: 0; transition: opacity 0.12s; }
-/* The add links show for the value being worked on, not under every value. */
-.statement:hover .sub-actions, .statement:focus-within .sub-actions { opacity: 1; }
-@media (hover: none) { .sub-actions { opacity: 1; } }
+.sub-actions { display: flex; gap: 1rem; }
 button.link.small { font-size: 0.85rem; }
 @media (max-width: 760px) { .sub { padding-left: 0; } }
 
