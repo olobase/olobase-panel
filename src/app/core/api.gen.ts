@@ -273,6 +273,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/entities/{id}/report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['id'];
+      };
+      cookie?: never;
+    };
+    /**
+     * Schema report
+     * @description What the last check of all items found, and how far a running one is. Schemas only.
+     */
+    get: operations['schemaReport'];
+    put?: never;
+    /**
+     * Check all items against a schema
+     * @description Starts the check in the background and answers at once. The last result stays until the new one is there. One check runs at a time.
+     */
+    post: operations['runSchemaReport'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/entities/{id}/report/items': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['id'];
+      };
+      cookie?: never;
+    };
+    /**
+     * Items of a finding
+     * @description In ID order. At most 10,000 items per finding are kept; the count in the report is complete. Items deleted since are left out.
+     */
+    get: operations['schemaReportItems'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/recent-changes': {
     parameters: {
       query?: never;
@@ -322,6 +370,26 @@ export interface paths {
      * @description Words of labels and aliases that complete the last, unfinished word of `q`, the most used first. Words before it are taken into account. Only with the QLever search engine; empty with the others.
      */
     get: operations['completeSearch'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/supertypes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Supertypes of types
+     * @description What types are subtypes of, directly or not, by the subtype property (`OLOBASE_SUBTYPE_PROPERTY`).
+     */
+    get: operations['supertypes'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1035,6 +1103,11 @@ export interface components {
       required?: boolean;
       /** @default true */
       multiple?: boolean;
+      /**
+       * @description Every value is expected to have a reference. Not for qualifiers.
+       * @default false
+       */
+      reference?: boolean;
       target?: components['schemas']['TypeFilter'];
       qualifiers?: components['schemas']['SchemaField'][];
     };
@@ -1052,6 +1125,13 @@ export interface components {
       /** @description `external_id` properties: IRI template with `$1`. */
       equivalent_iri?: string;
       applies_to?: components['schemas']['TypeFilter'];
+      /**
+       * @description Schemas: `applies_to` and the fields' `target` also match subtypes of the types they list.
+       * @default false
+       */
+      include_subtypes?: boolean;
+      /** @description Schemas: a label is expected in these languages. */
+      languages?: components['schemas']['LangTag'][];
       fields?: components['schemas']['SchemaField'][];
       labels?: components['schemas']['Terms'];
       descriptions?: components['schemas']['Terms'];
@@ -1424,6 +1504,8 @@ export interface components {
       key?: string;
       label?: components['schemas']['Label'];
       applies_to: components['schemas']['TypeFilter'];
+      /** @description Also for items of subtypes; left out if not. */
+      include_subtypes?: boolean;
       fields: components['schemas']['SchemaField'][];
     };
     DataModel: {
@@ -1651,6 +1733,75 @@ export interface components {
       /** @description Milliseconds since the start. */
       ms: number;
       text: string;
+    };
+    /** @description The last finished check of all items a schema applies to, and the running one. */
+    SchemaReport: {
+      /**
+       * @description The schema.
+       * @example S1
+       */
+      id: string;
+      /** @description There while a check is running. */
+      running?: {
+        /** Format: date-time */
+        started_at: string;
+        /** @description Items looked at so far. */
+        seen: number;
+        /** @description Items to look at. */
+        total: number;
+      };
+      /**
+       * Format: date-time
+       * @description The last check, started then, did not finish.
+       */
+      failed_at?: string;
+      /** @description Left out until a check has finished. */
+      result?: {
+        /** Format: date-time */
+        finished_at: string;
+        /** @description The revision of the schema that was checked. */
+        schema_rev: number;
+        /** @description The schema has changed since. */
+        outdated: boolean;
+        /** @description Items the schema applies to. */
+        checked: number;
+        /** @description Items with at least one finding. */
+        with_findings: number;
+        findings: components['schemas']['ReportFinding'][];
+      };
+    };
+    /** @description One kind of problem at one place in the schema. */
+    ReportFinding: {
+      /** @description For `/entities/{id}/report/items`; valid until the next check is done. */
+      id: number;
+      /** @enum {string} */
+      code:
+        | 'required_missing'
+        | 'too_many_values'
+        | 'wrong_target_type'
+        | 'target_type_unknown'
+        | 'reference_missing'
+        | 'label_missing'
+        | 'duplicate_external_id';
+      property?: string;
+      /** @description Set if it is about a qualifier of `property`. */
+      qualifier?: string;
+      lang?: components['schemas']['LangTag'];
+      /** @description How many items have it. */
+      items: number;
+    };
+    ReportItem: {
+      /** @example E2 */
+      id: string;
+      label?: components['schemas']['Label'];
+      /** @description `duplicate_external_id`: the ID. */
+      value?: string;
+      /** @description `duplicate_external_id`: other items with it, at most 5. */
+      same_as?: {
+        /** @example E2 */
+        id: string;
+        label?: components['schemas']['Label'];
+      }[];
     };
   };
   responses: never;
@@ -2598,6 +2749,182 @@ export interface operations {
       };
     };
   };
+  schemaReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SchemaReport'];
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `entity_deleted` */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  runSchemaReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Started */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SchemaReport'];
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `report_running` */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `entity_deleted` */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  schemaReportItems: {
+    parameters: {
+      query: {
+        /** @description The `id` of a finding of the report. */
+        finding: number;
+        /** @description Next page: the `next` of the previous answer. */
+        after?: string;
+        limit?: number;
+        /** @description Language of labels, along the fallback chain. */
+        lang?: components['parameters']['lang'];
+      };
+      header?: never;
+      path: {
+        id: components['parameters']['id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['ReportItem'][];
+            next: string | null;
+          };
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `entity_deleted` */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
   recentChanges: {
     parameters: {
       query?: {
@@ -2646,6 +2973,8 @@ export interface operations {
          * @example E4,E5
          */
         type?: string;
+        /** @description With `type`: also items of their subtypes. */
+        subtypes?: boolean;
         /** @description Language of labels, along the fallback chain. */
         lang?: components['parameters']['lang'];
         limit?: number;
@@ -2680,7 +3009,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Error. `code`: `unavailable` */
+      /** @description Error. `code`: `unavailable`, `search_timeout` */
       503: {
         headers: {
           [name: string]: unknown;
@@ -2732,6 +3061,51 @@ export interface operations {
       };
       /** @description Error. `code`: `unavailable` */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  supertypes: {
+    parameters: {
+      query?: {
+        /**
+         * @description Comma-separated types, at most 500.
+         * @example E4,E5
+         */
+        ids?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /**
+             * @description Key of the subtype property.
+             * @example subclass_of
+             */
+            property: string;
+            /** @description Type → its supertypes. Types without any are left out. */
+            supertypes: {
+              [key: string]: string[];
+            };
+          };
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
         headers: {
           [name: string]: unknown;
         };

@@ -29,7 +29,7 @@
           @for (t of terms(); track t.lang; let i = $index) {
             <tr [class.invalid-row]="error('term:' + i) || error('lang:' + i)">
               <td><code>{{ t.lang }}</code></td>
-              <td><input [value]="t.label" (input)="setTerm(i, 'label', $any($event.target).value)" [attr.aria-label]="'Label (' + t.lang + ')'" /></td>
+              <td><input [value]="t.label" (input)="setTerm(i, 'label', $any($event.target).value)" [attr.aria-label]="'Label (' + t.lang + ')'" [placeholder]="expectedLangs().includes(t.lang) ? 'expected' : ''" /></td>
               <td><input [value]="t.description" (input)="setTerm(i, 'description', $any($event.target).value)" [attr.aria-label]="'Description (' + t.lang + ')'" /></td>
               <td><textarea [rows]="lines(t.aliases)" [value]="t.aliases" (input)="setTerm(i, 'aliases', $any($event.target).value)" [attr.aria-label]="'Aliases (' + t.lang + ')'"></textarea></td>
               <td><button type="button" class="remove" [attr.aria-label]="'Remove the language ' + t.lang" [title]="'Remove all ' + t.lang + ' terms'" (click)="removeLanguage(i)">Remove</button></td>
@@ -79,7 +79,8 @@
           <div><input id="key" [(ngModel)]="key" [class.invalid]="error('key')" />@if (error('key'); as msg) { <div class="field-error">{{ msg }}</div> }</div>
         </div>
         <ob-schema-editor [appliesTo]="appliesTo" [fields]="fields" (appliesToChange)="appliesTo = $event; recheck()" (fieldsChange)="fields = $event; recheck()"
-          [appliesError]="error('applies')" [fieldsError]="error('fields')" [propertyLabel]="labelFn" [defaultTypeKey]="typeKey() ?? 'instance_of'" />
+          [appliesError]="error('applies')" [fieldsError]="error('fields')" [includeSubtypes]="includeSubtypes" (includeSubtypesChange)="includeSubtypes = $event; recheck()" [languages]="languages" (languagesChange)="languages = $event; recheck()" [propertyLabel]="labelFn" [defaultTypeKey]="typeKey() ?? 'instance_of'" />
+        @if (error('languages'); as msg) { <div class="field-error">{{ msg }}</div> }
         @if (error('applies'); as msg) { <div class="field-error">{{ msg }}</div> }
         @if (error('fields'); as msg) { <div class="field-error">{{ msg }}</div> }
       </section>
@@ -115,11 +116,13 @@
               <strong>{{ propertyLabel(p) }}</strong>
               <code class="small">{{ p }}</code>
               <span class="muted small">{{ datatypeOf(p) }}</span>
+              @if (propertyDescription(p); as d) { <span class="about small">{{ d }}</span> }
               @if (isNew(p)) { <span class="new small">new property</span> }
               @if (expectation(p); as x) {
                 <span class="expect small" [title]="'Expected by ' + x.schemas.join(', ')">
                   @if (x.required) { <span class="req">required</span> }
                   @if (!x.multiple) { <span>one value</span> }
+                  @if (x.reference) { <span>with a source</span> }
                   <span class="muted">{{ x.schemas.join(', ') }}</span>
                 </span>
               }
@@ -127,7 +130,7 @@
             <div class="values">
               @for (s of statements()[p]; track $index; let i = $index) {
                 <div class="statement" [class.invalid-value]="error('value:' + p + ':' + i)">
-                  <ob-value-input class="grow" [snak]="s.value" (snakChange)="setSnak(p, i, $event)" [datatype]="datatypeOf(p)" [labels]="labels()" [types]="targetOf(p)" [property]="p" />
+                  <ob-value-input class="grow" [snak]="s.value" (snakChange)="setSnak(p, i, $event)" [datatype]="datatypeOf(p)" [labels]="labels()" [types]="targetOf(p).types" [subtypes]="targetOf(p).subtypes" [property]="p" />
                   <select class="rank" (change)="setRank(p, i, $any($event.target).value)" aria-label="Rank">
                     @for (r of ranks; track r) { <option [value]="r" [selected]="r === (s.rank ?? 'normal')">{{ r }}</option> }
                   </select>
@@ -141,19 +144,23 @@
                       </div>
                     }
                     @for (r of s.references ?? []; track $index; let ri = $index) {
-                      <div class="box">
-                        <div class="box-title">
-                          Reference {{ ri + 1 }}
-                          <button type="button" class="link small" (click)="removeReference(p, i, ri)">remove</button>
+                      @if (referenceShown(p, s, r)) {
+                        <div class="box">
+                          <div class="box-title">
+                            Reference {{ ri + 1 }}
+                            <button type="button" class="link small" (click)="removeReference(p, i, ri)">remove</button>
+                          </div>
+                          <ob-snak-map [map]="r" (mapChange)="setReference(p, i, ri, $event)" [labels]="labels()" addLabel="Add to this reference" [errors]="subErrors('ref:' + p + ':' + i + ':' + ri)" />
                         </div>
-                        <ob-snak-map [map]="r" (mapChange)="setReference(p, i, ri, $event)" [labels]="labels()" addLabel="Add to this reference" [errors]="subErrors('ref:' + p + ':' + i + ':' + ri)" />
-                      </div>
+                      }
                     }
                     <div class="sub-actions">
                       @if (!hasQualifiers(s) && !isShown(p, i)) {
                         <button type="button" class="link small" (click)="show(p, i)">+ Qualifier</button>
                       }
-                      <button type="button" class="link small" (click)="addReference(p, i)">+ Reference</button>
+                      @if (referenceShown(p, s, {})) {
+                        <button type="button" class="link small" (click)="addReference(p, i)">+ Reference</button>
+                      }
                     </div>
                   </div>
                 </div>

@@ -27,6 +27,8 @@ import {
   OidcProvider,
   OidcProviderInput,
   OidcProviderList,
+  ReportItem,
+  SchemaReport,
   SearchPage,
   Session,
   SparqlHelp,
@@ -74,13 +76,33 @@ export class Api {
     return this.get('/entities', { lang: this.settings.lang(), ...params });
   }
 
-  search(q: string, params: { kind?: EntityKind; type?: string; limit?: number; offset?: number } = {}): Promise<SearchPage> {
+  search(q: string, params: { kind?: EntityKind; type?: string; subtypes?: boolean; limit?: number; offset?: number } = {}): Promise<SearchPage> {
     return this.get('/search', { q, lang: this.settings.lang(), ...params });
   }
 
   /** Texts that complete the last word; empty if the search engine cannot. */
   complete(q: string, limit: number): Promise<{ completions: { text: string; word: string; count: number }[] }> {
     return this.get('/search/complete', { q, limit, lang: this.settings.lang() });
+  }
+
+  /** What types are subtypes of, all the way up; and the key of the property that says so. */
+  supertypes(ids: string[]): Promise<{ property: string; supertypes: Record<string, string[]> }> {
+    return this.get('/supertypes', { ids: ids.join(',') });
+  }
+
+  /** The last check of all items a schema applies to, and the running one. */
+  schemaReport(id: string): Promise<SchemaReport> {
+    return this.get(`/entities/${encodeURIComponent(id)}/report`);
+  }
+
+  /** Starts a check; it runs on the server. */
+  runSchemaReport(id: string): Promise<SchemaReport> {
+    return this.send('POST', `/entities/${encodeURIComponent(id)}/report`);
+  }
+
+  /** The items of one finding, page by page. */
+  schemaReportItems(id: string, finding: number, params: { after?: string; limit?: number }): Promise<{ items: ReportItem[]; next: string | null }> {
+    return this.get(`/entities/${encodeURIComponent(id)}/report/items`, { finding, lang: this.settings.lang(), ...params });
   }
 
   /** One label per ID (at most 500), in the panel's language. */

@@ -38,8 +38,12 @@ import { StatementsView } from './statements';
             @for (t of appliesTo(); track t) {
               <a [routerLink]="['/entity', t]">{{ label(t) }}</a>&nbsp;
             }
+            @if (e.include_subtypes) { <span class="muted">and their subtypes</span> }
           </td>
         </tr>
+        @if (e.languages?.length) {
+          <tr><th>Labels expected in</th><td>@for (l of e.languages; track l) { <code>{{ l }}</code>&nbsp; }</td></tr>
+        }
       </table>
       <h2>Fields</h2>
       <table class="plain">
@@ -122,6 +126,7 @@ export class EntityView {
   protected expected(f: SchemaField): string {
     const parts = [f.required ? 'required' : 'optional'];
     if (f.multiple === false) parts.push(f.type === 'text' ? 'one per language' : 'one value');
+    if (f.reference) parts.push('with a source');
     return parts.join(', ');
   }
 

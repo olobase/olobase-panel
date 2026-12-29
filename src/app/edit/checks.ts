@@ -6,7 +6,7 @@ import { Datatype, EntityKind, Snak, SnakMap, Statement } from '../core/models';
 
 const MAX_TERM = 250;
 const MAX_STRING = 1500;
-const LANG = /^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*$/;
+export const LANG = /^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*$/;
 const KEY = /^[a-z][a-z0-9_]{0,63}$/;
 const ID_LIKE = /^[pes]\d+$/;
 const DECIMAL = /^[+-]?\d+(\.\d+)?$/;
@@ -188,6 +188,7 @@ export function fieldOfPath(path: string, langs: string[]): string | undefined {
   if (path === 'formatter_url') return 'formatter';
   if (path === 'equivalent_iri') return 'iri';
   if (path.startsWith('applies_to')) return 'applies';
+  if (path.startsWith('languages')) return 'languages';
   if (path.startsWith('fields')) return 'fields';
   return undefined;
 }

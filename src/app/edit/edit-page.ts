@@ -11,7 +11,7 @@ import { EntityTabs } from '../pages/entity-tabs';
 import { FieldErrors, checkDraft, fieldOfPath, isBlank } from './checks';
 import { Side, describe, resolve } from './conflicts';
 import { SchemaEditor } from './schema-editor';
-import { FormSchema, applicable, expectations, qualifierFields, targetTypes, toFormSchema, typeProperty } from './schema-form';
+import { FormSchema, applicable, expectations, expectedLanguages, itemValues, qualifierFields, targets, toFormSchema, typeProperty } from './schema-form';
 import { PropertyAdd } from './property-add';
 import { SnakMapEditor } from './snak-map';
 import { ValueInput, emptyValue } from './value-input';
@@ -94,6 +94,8 @@ export class EditPage {
   protected equivalentIri = '';
   protected appliesTo = '';
   protected fields = '';
+  protected includeSubtypes = false;
+  protected languages: string[] = [];
   protected comment = '';
   /** Labels of the entities the document points to, by ID (for the pickers). */
   protected readonly labels = signal<Record<string, string>>({});
@@ -113,8 +115,12 @@ export class EditPage {
   protected readonly schemas = signal<FormSchema[]>([]);
   /** The schemas that apply to the item, from its type statements. */
   protected readonly applicableSchemas = computed(() =>
-    this.entityKind() === 'item' ? applicable(this.schemas(), this.statements()) : [],
+    this.entityKind() === 'item' ? applicable(this.schemas(), this.statements(), this.supertypes()) : [],
   );
+  /** What the types used here are subtypes of; asked for when a schema includes subtypes. */
+  private readonly supertypes = signal<Record<string, string[]>>({});
+  /** Languages the applicable schemas expect a label in. */
+  protected readonly expectedLangs = computed(() => expectedLanguages(this.applicableSchemas()));
   /** What the applicable schemas expect, by property key, in form order. */
   protected readonly expected = computed(() => expectations(this.applicableSchemas()));
   /** The type property, e.g. `instance_of`; known once a schema is loaded. */
@@ -123,6 +129,8 @@ export class EditPage {
   protected readonly labelFn = (p: string) => this.propertyLabel(p);
   /** Properties already given an empty slot from a schema (not again after removal). */
   private seeded = new Set<string>();
+  /** Languages already given a row from a schema. */
+  private seededLangs = new Set<string>();
 
   /** The type first, then schema fields in schema order, then the rest. */
   protected readonly statementKeys = computed(() => {
@@ -142,9 +150,27 @@ export class EditPage {
           if (this.seeded.has(p)) continue;
           this.seeded.add(p);
           if (!this.statements()[p]?.length) this.addValue(p);
-          else this.statements.update((all) => ({ ...all, [p]: all[p].map((st) => this.withQualifierSlots(p, st)) }));
+          else this.statements.update((all) => ({ ...all, [p]: all[p].map((st) => this.withSlots(p, st)) }));
         }
       });
+    });
+    // A row for each language the schemas expect; empty rows are not saved.
+    effect(() => {
+      const langs = this.expectedLangs();
+      untracked(() => {
+        const has = new Set(this.terms().map((t) => t.lang.toLowerCase()));
+        const missing = langs.filter((l) => !this.seededLangs.has(l) && !has.has(l.toLowerCase()));
+        langs.forEach((l) => this.seededLangs.add(l));
+        if (missing.length) {
+          this.terms.update((rows) => [...rows, ...missing.map((lang) => ({ lang, label: '', description: '', aliases: '' }))]);
+        }
+      });
+    });
+    effect(() => {
+      const key = this.typeKey();
+      if (this.entityKind() !== 'item' || !key || !this.schemas().some((s) => s.includeSubtypes)) return;
+      const types = itemValues(this.statements()[key]).filter((t) => /^E[1-9]\d*$/.test(t));
+      untracked(() => void this.loadSupertypes(types.filter((t) => !(t in this.supertypes()))));
     });
     effect(() => {
       const id = this.id();
@@ -166,6 +192,8 @@ export class EditPage {
     try {
       await this.properties.ensure();
       this.seeded = new Set();
+      this.seededLangs = new Set();
+      this.supertypes.set({});
       void this.loadSchemas();
       if (id) {
         // The document as stored: with `lang` the server would leave out the
@@ -216,6 +244,17 @@ export class EditPage {
     }
   }
 
+  private async loadSupertypes(types: string[]): Promise<void> {
+    if (!types.length) return;
+    try {
+      const { supertypes } = await this.api.supertypes(types);
+      // Types without any are not in the answer: remember that, too.
+      this.supertypes.update((s) => ({ ...s, ...Object.fromEntries(types.map((t) => [t, supertypes[t] ?? []])) }));
+    } catch {
+      // The fields of a supertype's schema do not show; the server still checks.
+    }
+  }
+
   /** New item: start from a schema, by setting the type it applies to. */
   protected chooseSchema(id: string): void {
     const s = this.schemas().find((x) => x.id === id);
@@ -235,14 +274,14 @@ export class EditPage {
 
   /** A required field still without a value. */
   protected missing(p: string): boolean {
-    return !!this.expected().get(p)?.required && (this.statements()[p] ?? []).every((s) => isBlank(s.value));
+    return !!this.expected().get(p)?.required && (this.statements()[p] ?? []).every((s) => isBlank(s.value) || s.rank === 'deprecated');
   }
 
   /** Puts a document into the form. */
   private fill(e: Entity): void {
     const {
       id: _id, rev, kind, labels = {}, descriptions = {}, aliases = {}, statements = {},
-      datatype, key, formatter_url, equivalent_iri, applies_to, fields,
+      datatype, key, formatter_url, equivalent_iri, applies_to, include_subtypes, languages, fields,
       referenced_labels, warnings: _w, ...rest
     } = e as Entity & Record<string, unknown>;
     this.rest = rest;
@@ -265,6 +304,8 @@ export class EditPage {
     this.formatterUrl = formatter_url ?? '';
     this.equivalentIri = equivalent_iri ?? '';
     this.appliesTo = applies_to ? JSON.stringify(applies_to, null, 2) : '';
+    this.includeSubtypes = !!include_subtypes;
+    this.languages = languages ?? [];
     this.fields = fields ? JSON.stringify(fields, null, 2) : '';
     if (referenced_labels) {
       this.labels.set(Object.fromEntries(Object.entries(referenced_labels).map(([k, t]) => [k, t.value])));
@@ -309,6 +350,8 @@ export class EditPage {
     if ((kind === 'property' || kind === 'schema') && this.key.trim()) doc['key'] = this.key.trim();
     if (kind === 'schema') {
       if (this.appliesTo.trim()) doc['applies_to'] = parseJson(this.appliesTo, 'Applies to');
+      if (this.includeSubtypes) doc['include_subtypes'] = true;
+      if (this.languages.length) doc['languages'] = this.languages;
       if (this.fields.trim()) doc['fields'] = parseJson(this.fields, 'Fields');
     }
     return doc;
@@ -378,6 +421,11 @@ export class EditPage {
     return p?.label?.value ?? property.replaceAll('_', ' ');
   }
 
+  /** What the property is for, as its own page says. */
+  protected propertyDescription(property: string): string | undefined {
+    return this.properties.find(property)?.description?.value;
+  }
+
   protected isNew(property: string): boolean {
     return !this.properties.find(property);
   }
@@ -396,12 +444,15 @@ export class EditPage {
 
   protected addValue(property: string): void {
     const value = emptyValue(this.datatypeOf(property), this.settings.lang());
-    const st = this.withQualifierSlots(property, { rank: 'normal', value });
+    const st = this.withSlots(property, { rank: 'normal', value });
     this.statements.update((all) => ({ ...all, [property]: [...(all[property] ?? []), st] }));
   }
 
-  /** The statement with an empty value for each qualifier the schemas expect and it lacks. */
-  private withQualifierSlots(property: string, st: Statement): Statement {
+  /** The statement with room for what the schemas expect and it lacks: qualifiers, a source. */
+  private withSlots(property: string, st: Statement): Statement {
+    if (this.expected().get(property)?.reference && !st.references?.length && st.rank !== 'deprecated') {
+      st = { ...st, references: [{}] };
+    }
     const fields = qualifierFields(this.applicableSchemas(), property);
     const missing = fields.filter((f) => !st.qualifiers?.[f.property]?.length);
     if (!missing.length) return st;
@@ -411,8 +462,13 @@ export class EditPage {
   }
 
   /** Item values of this property: the types the schemas expect, for suggestions. */
-  protected targetOf(property: string): string[] {
-    return targetTypes(this.applicableSchemas(), property);
+  protected targetOf(property: string): { types: string[]; subtypes: boolean } {
+    return targets(this.applicableSchemas(), property);
+  }
+
+  /** The empty source of a value that is not filled in yet waits until there is one. */
+  protected referenceShown(property: string, s: Statement, reference: SnakMap): boolean {
+    return !this.expected().get(property)?.reference || !isBlank(s.value) || Object.keys(reference).length > 0;
   }
 
   protected removeValue(property: string, i: number): void {

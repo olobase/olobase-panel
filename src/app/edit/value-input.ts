@@ -46,7 +46,7 @@ export function emptyValue(datatype: Datatype, lang: string): Value {
       @if (value(); as v) {
         @switch (v.type) {
           @case ('item') {
-            <ob-entity-picker class="grow" kind="item" [types]="types()" [hint]="types().length ? 'Search ' + typesHint() : undefined" [value]="v.value" [label]="labelOf(v.value)" (valueChange)="patch({ value: $event })" />
+            <ob-entity-picker class="grow" kind="item" [types]="types()" [subtypes]="subtypes()" [hint]="types().length ? 'Search ' + typesHint() : undefined" [value]="v.value" [label]="labelOf(v.value)" (valueChange)="patch({ value: $event })" />
           }
           @case ('property') {
             <ob-entity-picker class="grow" kind="property" [value]="v.value" [label]="labelOf(v.value)" (valueChange)="patch({ value: $event })" />
@@ -109,6 +109,8 @@ export class ValueInput {
   readonly property = input<string>('');
   /** Item values: only these types are suggested. */
   readonly types = input<string[]>([]);
+  /** Items of subtypes of `types` too. */
+  readonly subtypes = input(false);
   protected readonly typesHint = computed(() => this.types().map((t) => this.labels()[t] ?? t).join(' or '));
 
   protected readonly mapsOn = !!siteConfig().mapTiles;

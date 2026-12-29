@@ -65,6 +65,8 @@ export class EntityPicker {
   readonly hint = input<string | undefined>(undefined);
   /** Only items of these types (a schema field's `target`). */
   readonly types = input<string[]>([]);
+  /** Items of subtypes of `types` too. */
+  readonly subtypes = input(false);
 
   protected readonly placeholder = computed(() => this.hint() ?? (this.kind() === 'property' ? 'Search properties' : 'Search items'));
   protected readonly text = signal('');
@@ -103,7 +105,7 @@ export class EntityPicker {
     const no = ++this.requestNo;
     try {
       const types = this.types();
-      const page = await this.api.search(text, { kind: this.kind(), limit: 8, type: types.length ? types.join(',') : undefined });
+      const page = await this.api.search(text, { kind: this.kind(), limit: 8, type: types.length ? types.join(',') : undefined, subtypes: (types.length && this.subtypes()) || undefined });
       if (no !== this.requestNo) return;
       this.results.set(page.results);
       this.active.set(page.results.length ? 0 : -1);

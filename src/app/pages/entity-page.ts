@@ -6,6 +6,7 @@ import { langChain, pick } from '../core/format';
 import { Entity } from '../core/models';
 import { Settings } from '../core/settings';
 import { EntityView } from '../view/entity-view';
+import { SchemaReportView } from '../view/schema-report';
 import { EntityTabs } from './entity-tabs';
 
 const ID = /^[EPS][1-9]\d*$/;
@@ -16,7 +17,7 @@ const ID = /^[EPS][1-9]\d*$/;
  */
 @Component({
   selector: 'ob-entity-page',
-  imports: [RouterLink, EntityView, EntityTabs],
+  imports: [RouterLink, EntityView, EntityTabs, SchemaReportView],
   template: `
     @if (page.isLoading() && !page.hasValue()) {
       <p class="muted">Loading…</p>
@@ -42,6 +43,7 @@ const ID = /^[EPS][1-9]\d*$/;
         <div class="notice warn">{{ w.message }} <span class="muted mono">{{ w.path }}</span></div>
       }
       <ob-entity-view [entity]="e" />
+      @if (e.kind === 'schema') { @defer { <ob-schema-report [id]="e.id" [rev]="e.rev" /> } }
       <p class="meta muted">
         Revision {{ e.rev }} · Download as
         @for (f of formats; track f.ext; let last = $last) {<a [href]="rdfUrl(e.id, f.ext)" target="_blank">{{ f.name }}</a>@if (!last) {<span class="sep">·</span>}}

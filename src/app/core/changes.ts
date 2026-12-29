@@ -37,7 +37,7 @@ export function actions(revisions: Revision[]): Map<number, Action> {
 }
 
 /** Fields compared as a whole (property and schema settings). */
-const PLAIN_FIELDS = ['datatype', 'key', 'formatter_url', 'equivalent_iri', 'applies_to', 'fields'] as const;
+const PLAIN_FIELDS = ['datatype', 'key', 'formatter_url', 'equivalent_iri', 'applies_to', 'include_subtypes', 'languages', 'fields'] as const;
 
 /** The differences between two versions of an entity; `before` is absent for a new entity. */
 export function changes(before: Entity | undefined, after: Entity): Difference[] {

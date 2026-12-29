@@ -2,6 +2,8 @@ import { Component, OnInit, computed, inject, input, output, signal } from '@ang
 
 import { Api } from '../core/api';
 import { Datatype, SchemaField } from '../core/models';
+import { Properties } from '../core/properties';
+import { LANG } from './checks';
 import { EntityPicker } from './entity-picker';
 import { PropertyAdd } from './property-add';
 
@@ -11,6 +13,8 @@ interface Field {
   type: Datatype;
   required: boolean;
   multiple: boolean;
+  /** Each value should have a reference. */
+  reference: boolean;
   /** Item fields: the expected types, by type property. */
   target: Record<string, string[]>;
   qualifiers: Field[];
@@ -22,6 +26,7 @@ function fromJson(f: SchemaField): Field {
     type: f.type,
     required: !!f.required,
     multiple: f.multiple !== false,
+    reference: !!f.reference,
     target: f.target ?? {},
     qualifiers: (f.qualifiers ?? []).map(fromJson),
   };
@@ -31,6 +36,7 @@ function toJson(f: Field, nested = false): SchemaField {
   const out: SchemaField = { property: f.property, type: f.type };
   if (f.required) out.required = true;
   if (!f.multiple) out.multiple = false;
+  if (!nested && f.reference) out.reference = true;
   const target = Object.fromEntries(Object.entries(f.target).filter(([, ids]) => ids.length));
   if (f.type === 'item' && Object.keys(target).length) out.target = target;
   if (!nested && f.qualifiers.length) out.qualifiers = f.qualifiers.map((q) => toJson(q, true));
@@ -73,11 +79,36 @@ function toJson(f: Field, nested = false): SchemaField {
         <ob-entity-picker class="picker" kind="item" hint="Add a type, e.g. event" [value]="''" (valueChange)="addType($event)" />
       </div>
       @if (!types().length) { <p class="err small">Choose at least one type: the form uses the schema for items of these types.</p> }
+    }
 
+      <label class="check">
+        <input type="checkbox" [checked]="includeSubtypes()" (change)="includeSubtypesChange.emit(checked($event))" />
+        Include subtypes
+      </label>
+      <p class="muted small hint">
+        Also for items of a more special type (a concert is an event), and for linked items below.
+        @if (subtypeKey(); as k) {
+          A type is a subtype if it has a <code>{{ k }}</code> statement{{ includeSubtypes() && !properties.find(k) ? '; that property does not exist yet.' : '.' }}
+        }
+      </p>
+
+      <h3>Labels expected in <span class="muted small">optional</span></h3>
+      <div class="applies">
+        @for (l of languages(); track l) {
+          <span class="chip"><code class="lang">{{ l }}</code>
+            <button type="button" class="x" [attr.aria-label]="'Remove ' + l" (click)="removeLanguage(l)">×</button></span>
+        }
+        <input #lang class="newlang" placeholder="Language, e.g. tr" aria-label="Add a language" (keydown.enter)="$event.preventDefault(); addLanguage(lang)" />
+        <button type="button" (click)="addLanguage(lang)">Add</button>
+      </div>
+      @if (languageError(); as msg) { <p class="err small">{{ msg }}</p> }
+      <p class="muted small hint">The form opens a row for each of these languages, and a missing label is a warning.</p>
+
+    @if (!raw()) {
       <h3>Fields <span class="muted small">in form order</span></h3>
       @if (list().length) {
         <table class="fields">
-          <thead><tr><th>Property</th><th>Required</th><th>Several values</th><th>Linked items should be</th><th></th></tr></thead>
+          <thead><tr><th>Property</th><th>Required</th><th>Several values</th><th title="Warn when a value has no reference">Source expected</th><th>Linked items should be</th><th></th></tr></thead>
           <tbody>
             @for (f of list(); track f.property; let i = $index, first = $first, last = $last) {
               <tr class="main">
@@ -87,6 +118,7 @@ function toJson(f: Field, nested = false): SchemaField {
                 </td>
                 <td><input type="checkbox" [checked]="f.required" (change)="patch(i, { required: checked($event) })" [attr.aria-label]="'Required: ' + f.property" /></td>
                 <td><input type="checkbox" [checked]="f.multiple" (change)="patch(i, { multiple: checked($event) })" [attr.aria-label]="'Several values: ' + f.property" /></td>
+                <td><input type="checkbox" [checked]="f.reference" (change)="patch(i, { reference: checked($event) })" [attr.aria-label]="'Source expected: ' + f.property" /></td>
                 <td>
                   @if (f.type === 'item') {
                     @for (id of targetIds(f); track id) {
@@ -102,7 +134,7 @@ function toJson(f: Field, nested = false): SchemaField {
                 </td>
               </tr>
               <tr class="quals">
-                <td colspan="4">
+                <td colspan="5">
                   @if (f.qualifiers.length || open() === f.property) {
                     <div class="qbox">
                       <span class="qlabel">Qualifiers of each value</span>
@@ -134,6 +166,11 @@ function toJson(f: Field, nested = false): SchemaField {
   styles: `
     h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
     .applies { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+    .check { display: flex; gap: 0.45rem; align-items: center; margin: 0.8rem 0 0; font-weight: 500; }
+    .check input { margin: 0; }
+    .hint { margin: 0.2rem 0 0; }
+    .newlang { width: 10rem; }
+    .chip code.lang { font-size: 0.95em; color: inherit; }
     .key { width: 9rem; font-family: var(--font-mono); }
     .picker { flex: 1 1 14rem; min-width: 12rem; max-width: 22rem; }
     .small-picker { display: block; margin-top: 0.25rem; }
@@ -169,6 +206,7 @@ function toJson(f: Field, nested = false): SchemaField {
 })
 export class SchemaEditor implements OnInit {
   private readonly api = inject(Api);
+  protected readonly properties = inject(Properties);
 
   /** `applies_to` and `fields` as JSON text (what the page saves). */
   readonly appliesTo = input<string>('');
@@ -179,10 +217,17 @@ export class SchemaEditor implements OnInit {
   readonly propertyLabel = input<(p: string) => string>((p) => p);
   /** The installation's type property key, for new schemas. */
   readonly defaultTypeKey = input<string>('instance_of');
+  readonly includeSubtypes = input(false);
+  readonly languages = input<string[]>([]);
+  readonly includeSubtypesChange = output<boolean>();
+  readonly languagesChange = output<string[]>();
   readonly appliesToChange = output<string>();
   readonly fieldsChange = output<string>();
 
   protected readonly raw = signal(false);
+  /** Key of the property that makes a type a subtype, as the server says. */
+  protected readonly subtypeKey = signal('');
+  protected readonly languageError = signal('');
   protected readonly parseError = signal('');
   protected readonly open = signal<string | null>(null);
   protected readonly list = signal<Field[]>([]);
@@ -198,6 +243,7 @@ export class SchemaEditor implements OnInit {
   ngOnInit(): void {
     this.typeKey.set(this.defaultTypeKey());
     if (!this.load()) this.raw.set(true);
+    this.api.supertypes([]).then((s) => this.subtypeKey.set(s.property), () => undefined);
   }
 
   /** Reads the JSON; `false` when it cannot be shown as a form. */
@@ -236,6 +282,21 @@ export class SchemaEditor implements OnInit {
     return Object.values(f.target).flat();
   }
 
+  protected addLanguage(field: HTMLInputElement): void {
+    const added = field.value.split(/[\s,]+/).filter(Boolean);
+    const wrong = added.find((l) => !LANG.test(l));
+    this.languageError.set(wrong ? `“${wrong}” is not a language tag (e.g. en, tr, de-AT).` : '');
+    if (wrong || !added.length) return;
+    const known = new Set(this.languages().map((l) => l.toLowerCase()));
+    const fresh = added.filter((l) => !known.has(l.toLowerCase()) && !!known.add(l.toLowerCase()));
+    if (fresh.length) this.languagesChange.emit([...this.languages(), ...fresh]);
+    field.value = '';
+  }
+
+  protected removeLanguage(lang: string): void {
+    this.languagesChange.emit(this.languages().filter((l) => l !== lang));
+  }
+
   protected setTypeKey(key: string): void {
     this.typeKey.set(key.trim() || this.defaultTypeKey());
     this.emitApplies();
@@ -255,7 +316,7 @@ export class SchemaEditor implements OnInit {
 
   protected addField(e: { property: string; datatype: Datatype }): void {
     if (this.list().some((f) => f.property === e.property)) return;
-    this.list.update((l) => [...l, { property: e.property, type: e.datatype, required: false, multiple: true, target: {}, qualifiers: [] }]);
+    this.list.update((l) => [...l, { property: e.property, type: e.datatype, required: false, multiple: true, reference: false, target: {}, qualifiers: [] }]);
     this.emitFields();
   }
 
@@ -297,7 +358,7 @@ export class SchemaEditor implements OnInit {
   protected addQualifier(i: number, e: { property: string; datatype: Datatype }): void {
     const f = this.list()[i];
     if (f.qualifiers.some((q) => q.property === e.property)) return;
-    this.patch(i, { qualifiers: [...f.qualifiers, { property: e.property, type: e.datatype, required: false, multiple: true, target: {}, qualifiers: [] }] });
+    this.patch(i, { qualifiers: [...f.qualifiers, { property: e.property, type: e.datatype, required: false, multiple: true, reference: false, target: {}, qualifiers: [] }] });
   }
 
   protected patchQualifier(i: number, qi: number, change: Partial<Field>): void {

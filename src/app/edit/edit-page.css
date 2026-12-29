@@ -30,6 +30,7 @@ table.terms textarea { resize: none; overflow: hidden; line-height: 1.4; min-hei
 .group:last-of-type { border-bottom: 1px solid var(--line); }
 .prop { display: flex; flex-direction: column; gap: 0.1rem; }
 .prop code { color: var(--muted); }
+.prop .about { color: var(--ink-soft); margin: 0.1rem 0; }
 .new { color: var(--warn-ink); background: var(--accent-soft); border-radius: 3px; padding: 0 0.35rem; align-self: flex-start; }
 .values { display: flex; flex-direction: column; gap: 0.45rem; align-items: flex-start; }
 .statement { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: flex-start; width: 100%; }

@@ -20,6 +20,10 @@ export type Statement = Schemas['Statement'];
 export type Rank = NonNullable<Statement['rank']>;
 export type SchemaField = Schemas['SchemaField'];
 export type Entity = Schemas['Entity'];
+/** The check of all items a schema applies to (`GET /entities/{id}/report`). */
+export type SchemaReport = Schemas['SchemaReport'];
+export type ReportFinding = Schemas['ReportFinding'];
+export type ReportItem = Schemas['ReportItem'];
 export type Term = Schemas['Label'];
 
 export type Violation = Schemas['Violation'];

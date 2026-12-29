@@ -7,7 +7,6 @@ import { HistoryPage } from './pages/history-page';
 import { ListPage } from './pages/list-page';
 import { LoginPage } from './pages/login-page';
 import { MembersPage } from './pages/members-page';
-import { OidcProvidersPage } from './pages/oidc-providers-page';
 import { RecentChangesPage } from './pages/recent-changes-page';
 import { RevisionPage } from './pages/revision-page';
 import { SearchPage } from './pages/search-page';
@@ -29,7 +28,7 @@ export const routes: Routes = [
   { path: 'settings/my-ai-keys', loadComponent: () => import('./pages/ai-keys-page').then((m) => m.AiKeysPage), title: 'My AI keys · Olobase' },
   { path: 'settings/ai-providers', loadComponent: () => import('./pages/ai-settings-page').then((m) => m.AiSettingsPage), title: 'AI providers · Olobase', data: { own: false } },
   { path: 'settings/ai-models', loadComponent: () => import('./pages/ai-settings-page').then((m) => m.AiSettingsPage), title: 'AI models · Olobase', data: { own: true } },
-  { path: 'settings/sign-in-providers', component: OidcProvidersPage, title: 'Sign-in providers · Olobase' },
+  { path: 'settings/sign-in-providers', loadComponent: () => import('./pages/oidc-providers-page').then((m) => m.OidcProvidersPage), title: 'Sign-in providers · Olobase' },
   { path: 'settings', component: SettingsPage, title: 'Settings · Olobase' },
   { path: 'entity/:id', component: EntityPage, title: 'Olobase' },
   { path: 'new/:kind', loadComponent: () => import('./edit/edit-page').then((m) => m.EditPage), title: 'Create · Olobase' },
