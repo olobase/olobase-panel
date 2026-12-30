@@ -1,17 +1,11 @@
-import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 
 import { Feedback, PICTURE_MAX, canCapture, capture } from '../core/feedback';
 
-/** The Feedback button at the bottom right, and its form. */
+/** The feedback form; the menus open it (`Feedback.open`). */
 @Component({
   selector: 'ob-feedback',
   template: `
-    @if (button()) {
-      <button type="button" class="open" (click)="feedback.open.set(true)">
-        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 5h16v11H10l-4 3.5V16H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-        Feedback
-      </button>
-    }
     <dialog #dialog aria-labelledby="feedback-title" (close)="closed()" (paste)="pasted($event)">
       <div class="head">
         <h2 id="feedback-title">Feedback</h2>
@@ -55,12 +49,6 @@ import { Feedback, PICTURE_MAX, canCapture, capture } from '../core/feedback';
     </dialog>
   `,
   styles: `
-    .open {
-      position: fixed; right: 1rem; bottom: 1rem; z-index: 20; height: 2.2rem; padding: 0 0.9rem 0 0.7rem; gap: 0.4rem;
-      display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px;
-      background: var(--surface); color: var(--ink); box-shadow: 0 2px 8px var(--shadow-color);
-    }
-    .open:hover { background: var(--chip); }
     dialog { width: min(28rem, 92vw); max-height: 90vh; overflow: auto; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 1rem 1.25rem 1.25rem; }
     dialog::backdrop { background: rgb(0 0 0 / 0.4); }
     .head { display: flex; align-items: center; justify-content: space-between; }
@@ -75,13 +63,10 @@ import { Feedback, PICTURE_MAX, canCapture, capture } from '../core/feedback';
     .small { font-size: 0.85rem; }
     .actions { margin: 1rem 0 0; }
     form input.trap { position: absolute; left: -100vw; width: 1px; }
-    @media print { .open { display: none; } }
   `,
 })
 export class FeedbackForm {
   protected readonly feedback = inject(Feedback);
-  /** Shows the button; pages with their own frame open the form from their header. */
-  readonly button = input(true);
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly canCapture = canCapture();

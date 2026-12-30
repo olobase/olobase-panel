@@ -2,6 +2,7 @@ import { Location } from '@angular/common';
 import { Component, DestroyRef, Directive, ElementRef, afterNextRender, computed, inject, resource, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { AiAccess } from '../core/ai';
 import { Api } from '../core/api';
 import { Feedback } from '../core/feedback';
 import { Settings, effectiveTheme } from '../core/settings';
@@ -71,6 +72,7 @@ export class QueryPage {
   protected readonly feedback = inject(Feedback);
   protected readonly work = inject(QueryWorkspace);
   protected readonly ai = inject(AiHelp);
+  protected readonly access = inject(AiAccess);
   private readonly editor = viewChild.required(SparqlEditor);
   private readonly panes = viewChild.required<ElementRef<HTMLElement>>('panes');
   private readonly saveDialog = viewChild.required<ElementRef<HTMLDialogElement>>('saveDialog');
@@ -120,7 +122,7 @@ export class QueryPage {
   constructor() {
     this.work.open();
     // The admin may have added one since the last visit.
-    this.ai.refresh();
+    this.access.refresh();
     const q = inject(ActivatedRoute).snapshot.queryParamMap.get('q');
     if (q?.trim()) {
       this.work.openText(q);
@@ -138,7 +140,7 @@ export class QueryPage {
   /** Next to the engine's error message. */
   protected fixWithAi(error: string): void {
     this.drawer.set('ai');
-    if (this.settings.canWrite() && this.ai.agreed() && this.ai.ready()) void this.ai.fix(this.tab(), error, this.ai.current()?.question);
+    if (this.settings.canWrite() && this.ai.agreed() && this.access.ready()) void this.ai.fix(this.tab(), error, this.ai.current()?.question);
   }
 
   protected toggleKeys(): void {

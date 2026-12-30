@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { langChain, pick, snakText } from '../core/format';
 import { Conflict, Datatype, Entity, EntityKind, Rank, Snak, SnakMap, Statement, Violation } from '../core/models';
+import { PageContext } from '../core/page-context';
 import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
 import { Help } from '../help/help';
@@ -147,6 +148,22 @@ export class EditPage {
   });
 
   constructor() {
+    inject(PageContext).provide(() => {
+      const { errors = [], warnings = [] } = this.findings() ?? {};
+      const failure = this.failure();
+      const notes = [
+        ...Object.values(this.errors()),
+        ...(failure ? [failure.message, ...(failure.violations ?? []).map((v) => v.message)] : []),
+        ...errors.map((v) => `The server will refuse this: ${this.named(v.message)}`),
+        ...warnings.map((v) => `Suggestion of a schema: ${this.named(v.message)}`),
+      ];
+      try {
+        return { document: this.mode() === 'source' ? JSON.parse(this.sourceText()) : this.document(), notes };
+      } catch {
+        // Not a document at the moment; the messages say why.
+        return { notes };
+      }
+    });
     // A schema applies (on load, or after choosing a type): give each of its
     // fields an empty value to fill in. Empty values are not saved.
     effect(() => {

@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../core/api';
 import { langChain, pick } from '../core/format';
 import { Entity } from '../core/models';
+import { PageContext } from '../core/page-context';
 import { Settings } from '../core/settings';
 import { EntityView } from '../view/entity-view';
 import { SchemaReportView } from '../view/schema-report';
@@ -86,6 +87,14 @@ export class EntityPage {
       return { ...entity, referenced_labels: labelled.referenced_labels };
     },
   });
+
+  constructor() {
+    inject(PageContext).provide(() => {
+      if (!this.page.hasValue()) return {};
+      const { warnings, referenced_labels: _, ...document } = this.page.value();
+      return { document, notes: warnings?.map((w) => w.message) };
+    });
+  }
 
   protected readonly gone = computed(() => {
     const err = this.page.error();

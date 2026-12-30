@@ -591,6 +591,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/ai/chat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask about the control panel or the open page
+     * @description Explains terms, forms and the entity sent along. The answer is text: nothing is changed, and the conversation is not stored. Models that need an API key are used with your own (`/ai/keys`). May take a minute or more.
+     */
+    post: operations['aiChat'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/login': {
     parameters: {
       query?: never;
@@ -1723,6 +1743,49 @@ export interface components {
         ok: boolean;
         error?: string;
       } | null;
+      provider: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      };
+      model: string;
+      usage: {
+        input_tokens: number;
+        output_tokens: number;
+      };
+    };
+    ChatRequest: {
+      /** @description The conversation so far, oldest first, in turns; the last one is the new question. */
+      messages: {
+        /** @enum {string} */
+        role: 'user' | 'assistant';
+        /** @description Of `user`: up to 2,000 characters. */
+        text: string;
+      }[];
+      /** @description What you look at. Absent: the model is told that it cannot see the page. */
+      page?: {
+        /** @description Its title. */
+        name: string;
+        /** @description The open entity, also with changes that are not saved yet. The model gets the first 40,000 characters. */
+        document?: {
+          [key: string]: unknown;
+        };
+        /** @description Errors and warnings shown on the page; the first 50 are used. */
+        notes?: string[];
+      };
+      /** @description Language of the labels the model gets. It answers in the language of the question. */
+      lang?: components['schemas']['LangTag'];
+      /**
+       * Format: uuid
+       * @description From `GET /ai/providers`. Absent: the default provider.
+       */
+      provider?: string;
+      /** @description From `GET /ai/providers/{id}/models`. Absent: the provider's default model. */
+      model?: string;
+    };
+    ChatAnswer: {
+      /** @description Plain text with simple Markdown: paragraphs, lists, bold, code. */
+      text: string;
       provider: {
         /** Format: uuid */
         id: string;
@@ -3715,6 +3778,93 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SparqlHelp'];
+        };
+      };
+      /** @description Error. `code`: `bad_request` */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unauthorized`, `invalid_credentials` */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `ai_key_required`, `membership_pending`, `member_suspended` */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `too_many_requests` */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `model_error` */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  aiChat: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChatRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChatAnswer'];
         };
       };
       /** @description Error. `code`: `bad_request` */

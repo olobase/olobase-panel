@@ -1,6 +1,8 @@
 import { Component, DestroyRef, computed, inject, resource, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
+import { Chat } from './chat/chat';
+import { ChatPanel } from './chat/chat-panel';
 import { Api } from './core/api';
 import { Feedback } from './core/feedback';
 import { MemberEvents } from './core/member-events';
@@ -12,7 +14,7 @@ import { UserMenu } from './shell/user-menu';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, SearchBox, UserMenu, FeedbackForm],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, SearchBox, UserMenu, FeedbackForm, ChatPanel],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -22,6 +24,7 @@ export class App {
   /** The page brings its own frame: no header and side menu (`data.full`). */
   protected readonly full = signal(false);
   protected readonly feedback = inject(Feedback);
+  protected readonly chat = inject(Chat);
 
   private readonly api = inject(Api);
   /** Bumped every minute and on every navigation, to look for new sign-ups. */

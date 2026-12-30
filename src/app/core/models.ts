@@ -84,6 +84,8 @@ export type AiKey = Schemas['AiKey'];
 /** `POST /ai/sparql`: a query written, corrected or explained. */
 export type SparqlHelpRequest = Schemas['SparqlHelpRequest'];
 export type SparqlHelp = Schemas['SparqlHelp'];
+export type ChatRequest = Schemas['ChatRequest'];
+export type ChatAnswer = Schemas['ChatAnswer'];
 
 /** A term in SPARQL 1.1 Query Results JSON. */
 export interface SparqlTerm {

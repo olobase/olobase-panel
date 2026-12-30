@@ -1,5 +1,6 @@
-import { Component, ElementRef, OnDestroy, computed, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, computed, inject, input, signal, viewChild } from '@angular/core';
 
+import { Chat } from '../chat/chat';
 import { Topic, TOPICS, TopicId, guideUrl } from './topics';
 
 let count = 0;
@@ -22,7 +23,10 @@ const EDGE = 8;
       <strong>{{ t().title }}</strong>
       <p>{{ t().text }}</p>
       @if (t().example; as e) { <p class="example"><span>Example:</span> {{ e }}</p> }
-      <a [href]="url()" target="_blank" rel="noopener">Read more in the guide</a>
+      <div class="more">
+        <a [href]="url()" target="_blank" rel="noopener">Read more in the guide</a>
+        @if (chat.available()) { <button type="button" class="link" (click)="ask()">Ask AI</button> }
+      </div>
     </div>
   `,
   styles: `
@@ -42,11 +46,14 @@ const EDGE = 8;
       font: 400 0.88rem/1.45 var(--font-body); text-align: left; text-transform: none; letter-spacing: 0; white-space: normal;
     }
     p { margin: 0.25rem 0 0.4rem; overflow-wrap: anywhere; }
+    .link { height: auto; padding: 0; border: 0; background: none; color: var(--link); font-size: inherit; text-decoration: underline; }
+    .more { display: flex; justify-content: space-between; gap: 1rem; }
     .example { color: var(--ink-soft); }
     .example span { color: var(--muted); }
   `,
 })
 export class Help implements OnDestroy {
+  protected readonly chat = inject(Chat);
   readonly topic = input.required<TopicId>();
   protected readonly t = computed<Topic>(() => TOPICS[this.topic()]);
   protected readonly url = computed(() => guideUrl(this.t()));
@@ -88,6 +95,12 @@ export class Help implements OnDestroy {
       this.pinned.set(false);
       removeEventListener('scroll', this.close, true);
     }
+  }
+
+  /** Opens the chat with a question to send or change; asking costs money. */
+  protected ask(): void {
+    this.hide();
+    this.chat.show(`What does “${this.t().title}” mean here?`);
   }
 
   private hide(): void {

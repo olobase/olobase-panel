@@ -1,10 +1,27 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Chat } from '../chat/chat';
 import { Help } from './help';
 import { TOPICS, Topic, guideUrl } from './topics';
 
 describe('Help', () => {
+  const chat = { available: signal(false), show: vi.fn() };
+  beforeEach(() => TestBed.configureTestingModule({ providers: [{ provide: Chat, useValue: chat }] }));
+
+  it('leads to the chat only where there is a model to ask', () => {
+    const f = TestBed.createComponent(Help);
+    f.componentRef.setInput('topic', 'source');
+    f.detectChanges();
+    const ask = () => (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.more button');
+    expect(ask()).toBeNull();
+    chat.available.set(true);
+    f.detectChanges();
+    ask()!.click();
+    expect(chat.show).toHaveBeenCalledWith('What does “Source expected” mean here?');
+  });
+
   it('names its button after the term and shows the explanation', () => {
     const f = TestBed.createComponent(Help);
     f.componentRef.setInput('topic', 'source');

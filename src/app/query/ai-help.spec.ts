@@ -2,6 +2,7 @@ import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { AiAccess } from '../core/ai';
 import { Api, ApiError } from '../core/api';
 import { AiChoice, AiKey, SparqlHelp, SparqlHelpRequest } from '../core/models';
 import { Settings } from '../core/settings';
@@ -111,24 +112,24 @@ describe('AiHelp', () => {
       { base_url: 'https://a', providers: [{ id: 'a', name: 'A' }], has_key: false, key_hint: null },
       { base_url: 'https://b', providers: [{ id: 'b', name: 'B' }], has_key: true, key_hint: null },
     );
-    ai.provider();
-    ai.keyMissing();
+    const access = TestBed.inject(AiAccess);
+    access.refresh();
     await TestBed.inject(ApplicationRef).whenStable();
-    expect(ai.provider()?.id).toBe('b');
-    expect(ai.model()).toBe('b1');
-    expect(ai.keyMissing()).toBe(false);
-    expect(ai.ready()).toBe(true);
-    ai.choose('a');
-    expect(ai.keyMissing()).toBe(true);
+    expect(access.provider()?.id).toBe('b');
+    expect(access.model()).toBe('b1');
+    expect(access.keyMissing()).toBe(false);
+    expect(access.ready()).toBe(true);
+    access.choose('a');
+    expect(access.keyMissing()).toBe(true);
     await ai.write(work.active(), 'x', false);
     expect(asked[0]).toMatchObject({ provider: 'a', model: 'a1' });
     // The picked model belongs to its provider.
-    ai.pick('a2');
-    expect(ai.model()).toBe('a2');
-    ai.choose('b');
-    expect(ai.model()).toBe('b1');
-    ai.choose('a');
-    expect(ai.model()).toBe('a2');
+    access.pick('a2');
+    expect(access.model()).toBe('a2');
+    access.choose('b');
+    expect(access.model()).toBe('b1');
+    access.choose('a');
+    expect(access.model()).toBe('a2');
   });
 
   it('shortens titles', () => {

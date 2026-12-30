@@ -15,6 +15,8 @@ import {
   Member,
   AuthConfig,
   ChangesPage,
+  ChatAnswer,
+  ChatRequest,
   DataModel,
   Entity,
   EntityDiff,
@@ -168,6 +170,11 @@ export class Api {
   /** Asks a provider's default model one short question with the user's stored key. */
   testAiKey(provider: string): Promise<{ ok: boolean; ms?: number; error?: string }> {
     return this.send('POST', '/ai/keys/test', { provider });
+  }
+
+  /** Answers about the panel and the open page; may take a minute. Aborting `signal` stops it. */
+  aiChat(body: ChatRequest, signal?: AbortSignal): Promise<ChatAnswer> {
+    return this.request('POST', '/ai/chat', body, {}, undefined, signal);
   }
 
   /** Writes, corrects or explains a query; may take minutes. Aborting `signal` stops it. */
