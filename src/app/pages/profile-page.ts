@@ -6,6 +6,7 @@ import { Api, ApiError } from '../core/api';
 import { formatDateTime } from '../core/format';
 import { Oidc } from '../core/oidc';
 import { Settings } from '../core/settings';
+import { ThemeChoice } from '../shell/theme-choice';
 
 /** The user name and id of the built-in admin account. */
 const ADMIN = 'admin';
@@ -15,11 +16,12 @@ const MIN_PASSWORD = 12;
 /** `/profile`: who is signed in; the built-in admin changes the password here. */
 @Component({
   selector: 'ob-profile-page',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, ThemeChoice],
   template: `
     <h1>Profile</h1>
     @if (!settings.canWrite()) {
       <p>You are not signed in. <a routerLink="/login" [queryParams]="{ back: '/profile' }">Sign in</a></p>
+      <ob-theme-choice />
     } @else {
       @if (me.error()) { <div class="notice error" role="alert">{{ errorText(me.error()) }}</div> }
       @if (me.hasValue()) {
@@ -31,6 +33,7 @@ const MIN_PASSWORD = 12;
           @if (settings.expires()) { <dt>Session ends</dt><dd>{{ when(settings.expires()) }}</dd> }
         </dl>
         <p><button type="button" (click)="oidc.signOut()">Sign out</button></p>
+        <ob-theme-choice />
 
         @if (who.id === admin) {
           <h2>Change password</h2>
