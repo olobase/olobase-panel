@@ -2,11 +2,12 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 
 import { AiAccess, aiProblem, remember, remembered } from '../core/ai';
 import { Api } from '../core/api';
-import { ChatRequest } from '../core/models';
+import { ChatAnswer, ChatRequest } from '../core/models';
 import { PageContext } from '../core/page-context';
 import { Settings } from '../core/settings';
 
-export type ChatMessage = ChatRequest['messages'][number];
+/** What was said; `sources`: what the model read in the documentation for it. */
+export type ChatMessage = ChatRequest['messages'][number] & { sources?: ChatAnswer['sources'] };
 
 const AGREED_KEY = 'olobase-chat-agreed';
 const PAGE_KEY = 'olobase-chat-page';
@@ -78,7 +79,7 @@ export class Chat {
     try {
       const answer = await this.api.aiChat(
         {
-          messages: messages.slice(-MESSAGES),
+          messages: messages.slice(-MESSAGES).map(({ role, text }) => ({ role, text })),
           page: this.withPage() ? { name: page, ...this.context.read() } : undefined,
           lang: this.settings.lang(),
           provider: this.access.provider()?.id,
@@ -86,7 +87,7 @@ export class Chat {
         },
         abort.signal,
       );
-      if (this.abort === abort) this.messages.set([...messages, { role: 'assistant', text: answer.text }]);
+      if (this.abort === abort) this.messages.set([...messages, { role: 'assistant', text: answer.text, sources: answer.sources }]);
     } catch (e) {
       if (this.abort !== abort) return; // cleared meanwhile
       // The question goes back to the field, to be sent again or changed.

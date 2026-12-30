@@ -1832,6 +1832,15 @@ export interface components {
     ChatAnswer: {
       /** @description Plain text with simple Markdown: paragraphs, lists, bold, code. */
       text: string;
+      /** @description Sections of the documentation that the model read for this answer. */
+      sources: {
+        /** @description Address below the documentation site, such as `guide/concepts/schemas#subtypes`. */
+        path: string;
+        /** @description Title of the page. */
+        page: string;
+        /** @description Title of the section; that of the page for its beginning. */
+        title: string;
+      }[];
       provider: {
         /** Format: uuid */
         id: string;

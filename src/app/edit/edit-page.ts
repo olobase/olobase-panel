@@ -605,11 +605,7 @@ export class EditPage {
 
   /** A server message with property IDs shown by their labels: "start date (P16) is expected". */
   protected named(message: string): string {
-    return message.replace(/\b([PS][1-9]\d*)\b/g, (id) => {
-      const p = this.properties.find(id);
-      const label = p?.label?.value ?? p?.key;
-      return label ? `${label} (${id})` : id;
-    });
+    return this.properties.named(message);
   }
 
   /** Called on every change in the form, once saving was tried. */

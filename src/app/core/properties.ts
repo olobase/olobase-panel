@@ -39,6 +39,15 @@ export class Properties {
     return this.all().find((p) => p.key === keyOrId || p.id === keyOrId);
   }
 
+  /** A message of the server for people: "P2" becomes "date of birth (P2)". */
+  named(message: string): string {
+    return message.replaceAll('`', '').replace(/\b(P[1-9]\d*)\b/g, (id) => {
+      const p = this.find(id);
+      const label = p?.label?.value ?? p?.key;
+      return label ? `${label} (${id})` : id;
+    });
+  }
+
   private async load(): Promise<void> {
     const out: ListEntry[] = [];
     let after: string | undefined;

@@ -8,6 +8,7 @@ import { filter, map } from 'rxjs';
 import { AiAccess } from '../core/ai';
 import { PageContext } from '../core/page-context';
 import { Settings } from '../core/settings';
+import { docsUrl } from '../help/topics';
 import { AiModel } from '../shell/ai-model';
 import { Chat } from './chat';
 import { richText } from './rich-text';
@@ -55,6 +56,13 @@ import { richText } from './rich-text';
                   @case ('numbers') { <ol [start]="b.start">@for (l of b.lines; track $index) { <li><ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ $implicit: l }" /></li> }</ol> }
                   @case ('code') { <pre>@for (l of b.lines; track $index) {{{ l[0].text + '\\n' }}}</pre> }
                 }
+              }
+              @if (m.sources.length) {
+                <p class="sources">Read in the documentation:
+                  @for (s of m.sources; track s.path) {
+                    <a [href]="docsUrl(s.path)" target="_blank" rel="noopener">{{ s.title === s.page ? s.page : s.page + ': ' + s.title }}</a>
+                  }
+                </p>
               }
             </div>
           } @else {
@@ -109,6 +117,8 @@ import { richText } from './rich-text';
     .body > :first-child { margin-top: 0; }
     .question { width: fit-content; max-width: 85%; box-sizing: border-box; margin: 1rem 0 0.75rem auto; padding: 0.45rem 0.7rem; border-radius: 4px; background: var(--chip); white-space: pre-wrap; }
     .answer p { margin: 0.5rem 0; }
+    .answer .sources { font-size: 0.82rem; color: var(--muted); }
+    .sources a { display: block; margin-top: 0.15rem; overflow-wrap: anywhere; }
     ul, ol { margin: 0.4rem 0; padding-left: 1.3rem; }
     li { margin: 0.2rem 0; }
     pre { margin: 0.5rem 0; padding: 0.5rem; overflow-x: auto; background: var(--chip); border-radius: 4px; font-size: 0.82rem; }
@@ -141,6 +151,8 @@ export class ChatPanel {
   private readonly title = inject(Title);
   private readonly router = inject(Router);
 
+  protected readonly docsUrl = docsUrl;
+
   protected readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
   private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
   protected readonly url = toSignal(
@@ -150,7 +162,7 @@ export class ChatPanel {
   /** Its heading; before that has loaded, the title of its route. */
   protected readonly page = signal('');
   protected readonly seconds = signal(0);
-  protected readonly shown = computed(() => this.chat.messages().map((m) => ({ text: m.text, blocks: m.role === 'assistant' ? richText(m.text) : null })));
+  protected readonly shown = computed(() => this.chat.messages().map((m) => ({ text: m.text, sources: m.sources ?? [], blocks: m.role === 'assistant' ? richText(m.text) : null })));
   protected readonly spoken = computed(() => {
     const last = this.chat.messages().at(-1);
     return last?.role === 'assistant' ? last.text : '';

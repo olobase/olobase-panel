@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Chat } from '../chat/chat';
 import { Help } from './help';
-import { TOPICS, Topic, guideUrl } from './topics';
+import { TOPICS, Topic, docsUrl, guideUrl } from './topics';
 
 describe('Help', () => {
   const chat = { available: signal(false), show: vi.fn() };
@@ -35,6 +35,8 @@ describe('Help', () => {
   it('links to the page and heading of the guide', () => {
     expect(guideUrl(TOPICS.rank)).toMatch(/\/docs-guide\/concepts\/statements\.md#ranks$/);
     expect(guideUrl(TOPICS.datatype)).toMatch(/\/concepts\/values\.md$/);
+    expect(docsUrl('api/entities/list')).toMatch(/\/docs-api\/entities\/list\.md$/);
+    expect(docsUrl('api')).toMatch(/\/docs-api\/index\.md$/);
   });
 
   it('stays short', () => {

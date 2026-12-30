@@ -20,7 +20,7 @@ import { SettingsTabs } from './settings-tabs';
     } @else if (list.hasValue()) {
       @let l = list.value();
       <p class="muted">
-        “Ask AI” on the Query page uses these providers with your own API key, and the provider bills you, not this
+        “Ask AI” uses these providers with your own API key, and the provider bills you, not this
         server. Your key is stored encrypted and is used only for your requests; nobody can see it in Olobase, admins
         included.
       </p>
@@ -120,7 +120,7 @@ export class AiKeysPage {
     return this.run(k, async () => {
       const r = await this.api.testAiKey(k.providers[0].id);
       return r.ok
-        ? { ok: true, text: `${k.providers[0].name} answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s. Choose a model under “Ask AI” on the Query page.` }
+        ? { ok: true, text: `${k.providers[0].name} answered in ${((r.ms ?? 0) / 1000).toFixed(1)} s. Choose a model under “Ask AI”.` }
         : { ok: false, text: `It does not work: ${r.error}` };
     });
   }

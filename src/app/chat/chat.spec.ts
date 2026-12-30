@@ -10,7 +10,7 @@ import { Settings } from '../core/settings';
 import { Chat } from './chat';
 import { richText } from './rich-text';
 
-const said = (text: string): ChatAnswer => ({ text, provider: { id: 'p', name: 'P' }, model: 'm', usage: { input_tokens: 1, output_tokens: 1 } });
+const said = (text: string, sources: ChatAnswer['sources'] = []): ChatAnswer => ({ text, sources, provider: { id: 'p', name: 'P' }, model: 'm', usage: { input_tokens: 1, output_tokens: 1 } });
 
 describe('Chat', () => {
   let chat: Chat;
@@ -48,7 +48,7 @@ describe('Chat', () => {
       page: { name: 'Ada', document: { kind: 'item' }, notes: ['born is expected'] },
       lang: 'tr', provider: 'p', model: 'm',
     });
-    expect(chat.messages().at(-1)).toEqual({ role: 'assistant', text: 'It is a name.' });
+    expect(chat.messages().at(-1)).toEqual({ role: 'assistant', text: 'It is a name.', sources: [] });
     chat.sendPage(false);
     await ask('And an alias?');
     expect(asked[1].page).toBeUndefined();
@@ -56,6 +56,15 @@ describe('Chat', () => {
     expect(localStorage.getItem('olobase-chat-page')).toBe('off');
     // Nothing that was said is stored.
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('label');
+  });
+
+  it('keeps what the model read beside the answer, and does not send it back', async () => {
+    const source = { path: 'guide/concepts/schemas#subtypes', page: 'Schemas', title: 'Subtypes' };
+    answer = async () => said('Yes.', [source]);
+    await ask('Is a concert an event?');
+    expect(chat.messages().at(-1)?.sources).toEqual([source]);
+    await ask('Why?');
+    expect(asked[1].messages[1]).toEqual({ role: 'assistant', text: 'Yes.' });
   });
 
   it('keeps to what the server takes in a long conversation', async () => {

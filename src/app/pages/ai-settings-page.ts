@@ -33,14 +33,14 @@ interface Form {
     <ob-settings-tabs [current]="own() ? 'ai-models' : 'ai-providers'" />
     @if (own()) {
       <p class="muted">
-        Models that you run yourself, for example with Ollama. Everyone who is signed in can use them for help on the
-        Query page, without an API key; they use your computing time, so you choose the models.
+        Models that you run yourself, for example with Ollama. Everyone who is signed in can use them under
+        “Ask AI”, without an API key; they use your computing time, so you choose the models.
       </p>
     } @else {
       <p class="muted">
-        Outside providers of language models, such as Anthropic or Google, for help on the Query page. You choose the
+        Outside providers of language models, such as Anthropic or Google, for “Ask AI”. You choose the
         providers. Everyone, you too, adds an API key of their own under
-        <a routerLink="/settings/my-ai-keys">My AI keys</a> and chooses a model on the Query page; the provider bills the owner of the key.
+        <a routerLink="/settings/my-ai-keys">My AI keys</a> and chooses a model; the provider bills the owner of the key.
       </p>
     }
 
@@ -127,7 +127,7 @@ interface Form {
           }
 
           <label class="check"><input type="checkbox" name="is_default" [(ngModel)]="f.is_default" /> {{ own() ? 'Default' : 'Default provider' }}: used unless someone picks another</label>
-          <label class="check"><input type="checkbox" name="enabled" [(ngModel)]="f.enabled" /> Available on the Query page</label>
+          <label class="check"><input type="checkbox" name="enabled" [(ngModel)]="f.enabled" /> Available under “Ask AI”</label>
 
           <p class="actions">
             <button class="primary" type="submit" [disabled]="busy()">Save</button>

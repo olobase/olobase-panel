@@ -5,6 +5,7 @@ import { Api, ApiError } from '../core/api';
 import { langChain, pick } from '../core/format';
 import { Entity } from '../core/models';
 import { PageContext } from '../core/page-context';
+import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
 import { EntityView } from '../view/entity-view';
 import { SchemaReportView } from '../view/schema-report';
@@ -40,8 +41,13 @@ const ID = /^[EPS][1-9]\d*$/;
     } @else if (page.value(); as e) {
       <h1>{{ title(e) }} <span class="id">({{ e.id }})</span></h1>
       <ob-entity-tabs [id]="e.id" current="read" />
-      @for (w of e.warnings ?? []; track $index) {
-        <div class="notice warn">{{ w.message }} <span class="muted mono">{{ w.path }}</span></div>
+      @if (e.warnings?.length) {
+        <div class="notice warn">
+          <strong>Schema suggestions</strong>
+          <ul class="warnings">
+            @for (w of e.warnings; track $index) { <li [title]="w.path">{{ properties.named(w.message) }}</li> }
+          </ul>
+        </div>
       }
       <ob-entity-view [entity]="e" />
       @if (e.kind === 'schema') { @defer { <ob-schema-report [id]="e.id" [rev]="e.rev" /> } }
@@ -52,6 +58,7 @@ const ID = /^[EPS][1-9]\d*$/;
     }
   `,
   styles: `
+    .warnings { margin: 0.3rem 0 0; padding-left: 1.2rem; }
     .meta { margin-top: 2rem; font-size: 0.85rem; }
     .meta a { margin-left: 0.3em; }
     .sep { margin-left: 0.3em; }
@@ -61,6 +68,7 @@ export class EntityPage {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   protected readonly settings = inject(Settings);
+  protected readonly properties = inject(Properties);
 
   readonly id = input.required<string>();
   protected readonly busy = signal(false);
@@ -84,6 +92,8 @@ export class EntityPage {
         this.api.entity(params.id, { check: true }),
         this.api.entity(params.id, { resolve_labels: true, lang: params.lang }),
       ]);
+      // Their names, for the warnings.
+      if (entity.warnings?.length) await this.properties.ensure().catch(() => undefined);
       return { ...entity, referenced_labels: labelled.referenced_labels };
     },
   });
@@ -92,7 +102,7 @@ export class EntityPage {
     inject(PageContext).provide(() => {
       if (!this.page.hasValue()) return {};
       const { warnings, referenced_labels: _, ...document } = this.page.value();
-      return { document, notes: warnings?.map((w) => w.message) };
+      return { document, notes: warnings?.map((w) => this.properties.named(w.message)) };
     });
   }
 

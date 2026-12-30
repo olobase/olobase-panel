@@ -8,11 +8,16 @@ export interface Topic {
   guide: string;
 }
 
-const GUIDE = 'https://github.com/olobase/olobase-docs/blob/main/docs-guide/';
+const DOCS = 'https://github.com/olobase/olobase-docs/blob/main/docs-';
+
+/** Address of a section of the documentation, such as `guide/concepts/schemas#subtypes`. */
+export function docsUrl(path: string): string {
+  const [page, heading] = path.split('#');
+  return `${DOCS}${page.includes('/') ? page : page + '/index'}.md${heading ? '#' + heading : ''}`;
+}
 
 export function guideUrl(t: Topic): string {
-  const [page, heading] = t.guide.split('#');
-  return `${GUIDE}${page}.md${heading ? '#' + heading : ''}`;
+  return docsUrl(`guide/${t.guide}`);
 }
 
 export const TOPICS = {
