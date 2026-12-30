@@ -158,7 +158,8 @@ export class EditPage {
         ...warnings.map((v) => `Suggestion of a schema: ${this.named(v.message)}`),
       ];
       try {
-        return { document: this.mode() === 'source' ? JSON.parse(this.sourceText()) : this.document(), notes };
+        const document = this.mode() === 'source' ? JSON.parse(this.sourceText()) : this.document();
+        return { document: { id: this.id() ?? '(new, gets its ID when it is saved)', ...document }, notes };
       } catch {
         // Not a document at the moment; the messages say why.
         return { notes };
