@@ -8,6 +8,7 @@
 
 .grid { display: grid; grid-template-columns: 9rem 1fr; gap: 0.5rem 1rem; align-items: center; max-width: 44rem; }
 .grid label { margin: 0; }
+.grid > .name { display: flex; align-items: center; }
 
 table.terms { width: 100%; border-collapse: collapse; }
 table.terms th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; padding: 0.25rem 0.3rem; }
@@ -77,6 +78,7 @@ tr.err td { padding-top: 0; }
 .box-title { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 0.3rem; display: flex; gap: 0.6rem; align-items: baseline; }
 .box-title button.link { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .sub-actions { display: flex; gap: 1rem; }
+.about-rank { margin-left: auto; padding-right: 7.2rem; }
 button.link.small { font-size: 0.85rem; }
 @media (max-width: 760px) { .sub { padding-left: 0; } }
 

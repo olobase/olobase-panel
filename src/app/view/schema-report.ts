@@ -7,6 +7,7 @@ import { formatDateTime } from '../core/format';
 import { ReportFinding, ReportItem, SchemaReport } from '../core/models';
 import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
+import { Help } from '../help/help';
 
 const PAGE = 50;
 /** The most the server gives at once. */
@@ -64,9 +65,9 @@ export function reportRows(items: ReportItem[], base: string): string[][] {
  */
 @Component({
   selector: 'ob-schema-report',
-  imports: [RouterLink],
+  imports: [Help, RouterLink],
   template: `
-    <h2>All items</h2>
+    <h2>All items<ob-help topic="report" /></h2>
     @if (error()) { <div class="notice error">{{ error() }}</div> }
     @let r = report();
     @if (r) {

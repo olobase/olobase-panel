@@ -3,6 +3,7 @@ import { Component, OnInit, computed, inject, input, output, signal } from '@ang
 import { Api } from '../core/api';
 import { Datatype, SchemaField } from '../core/models';
 import { Properties } from '../core/properties';
+import { Help } from '../help/help';
 import { LANG } from './checks';
 import { EntityPicker } from './entity-picker';
 import { PropertyAdd } from './property-add';
@@ -51,10 +52,10 @@ function toJson(f: Field, nested = false): SchemaField {
  */
 @Component({
   selector: 'ob-schema-editor',
-  imports: [EntityPicker, PropertyAdd],
+  imports: [EntityPicker, Help, PropertyAdd],
   template: `
     <section class="card">
-      <h2>Applies to</h2>
+      <h2>Applies to<ob-help topic="applies" /></h2>
       @if (raw()) {
         <textarea rows="3" class="mono" [value]="appliesTo()" (input)="appliesToChange.emit(str($event))" [class.invalid]="!!appliesError()"
           placeholder='{ "instance_of": ["E3"] }' aria-label="Applies to, as JSON"></textarea>
@@ -72,10 +73,10 @@ function toJson(f: Field, nested = false): SchemaField {
         @if (!types().length) { <p class="err small">Choose at least one type: the form uses the schema for items of these types.</p> }
       }
       @if (appliesError(); as msg) { <p class="err small">⚠ {{ msg }}</p> }
-      <label class="check">
-        <input type="checkbox" [checked]="includeSubtypes()" (change)="includeSubtypesChange.emit(checked($event))" />
-        Include subtypes
-      </label>
+      <div class="check">
+        <label><input type="checkbox" [checked]="includeSubtypes()" (change)="includeSubtypesChange.emit(checked($event))" /> Include subtypes</label>
+        <ob-help topic="subtypes" />
+      </div>
       <p class="muted small hint">
         Also for items of a more special type (a concert is an event), and for linked items below.
         @if (subtypeKey(); as k) {
@@ -85,7 +86,7 @@ function toJson(f: Field, nested = false): SchemaField {
     </section>
 
     <section class="card">
-      <h2>Labels expected in <span class="muted small">optional</span></h2>
+      <h2>Labels expected in <span class="muted small">optional</span><ob-help topic="languages" /></h2>
       <div class="applies">
         @for (l of languages(); track l) {
           <span class="chip"><code class="lang">{{ l }}</code>
@@ -99,7 +100,7 @@ function toJson(f: Field, nested = false): SchemaField {
     </section>
 
     <section class="card">
-      <h2>Fields <span class="muted small">in form order</span></h2>
+      <h2>Fields <span class="muted small">in form order</span><ob-help topic="fields" /></h2>
       @if (fieldsError(); as msg) { <p class="err small">⚠ {{ msg }}</p> }
     @if (raw()) {
       <textarea rows="12" class="mono" [value]="fields()" (input)="fieldsChange.emit(str($event))" [class.invalid]="!!fieldsError()"
@@ -111,7 +112,7 @@ function toJson(f: Field, nested = false): SchemaField {
     } @else {
       @if (list().length) {
         <div class="scroll"><table class="fields">
-          <thead><tr><th>Property</th><th>Required</th><th>Several values</th><th title="Warn when a value has no reference">Source expected</th><th>Linked items should be</th><th></th></tr></thead>
+          <thead><tr><th>Property</th><th>Required<ob-help topic="required" /></th><th>Several values<ob-help topic="several" /></th><th>Source expected<ob-help topic="source" /></th><th>Linked items should be<ob-help topic="target" /></th><th></th></tr></thead>
           <tbody>
             @for (f of list(); track f.property; let i = $index, first = $first, last = $last) {
               <tr class="main">
@@ -140,7 +141,7 @@ function toJson(f: Field, nested = false): SchemaField {
                 <td colspan="5">
                   @if (f.qualifiers.length || open() === f.property) {
                     <div class="qbox">
-                      <span class="qlabel">Qualifiers of each value</span>
+                      <span class="qlabel">Qualifiers of each value<ob-help topic="fieldQualifiers" /></span>
                       @for (q of f.qualifiers; track q.property; let qi = $index) {
                         <span class="chip">{{ propertyLabel()(q.property) }} <span class="muted small">{{ q.type }}</span>
                           <label class="small"><input type="checkbox" [checked]="q.required" (change)="patchQualifier(i, qi, { required: checked($event) })" /> required</label>
@@ -171,7 +172,8 @@ function toJson(f: Field, nested = false): SchemaField {
     .last { margin-bottom: 0; }
     textarea { width: 100%; }
     .applies { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
-    .check { display: flex; gap: 0.45rem; align-items: center; margin: 0.8rem 0 0; font-weight: 500; }
+    .check { display: flex; align-items: center; margin: 0.8rem 0 0; }
+    .check label { display: flex; gap: 0.45rem; align-items: center; margin: 0; }
     .check input { margin: 0; }
     .hint { margin: 0.2rem 0 0; }
     .newlang { width: 10rem; }
@@ -206,7 +208,8 @@ function toJson(f: Field, nested = false): SchemaField {
     .err { color: var(--danger); }
     .small { font-size: 0.85rem; }
     button.link { background: none; border: none; color: var(--link); padding: 0 0.2rem; height: auto; }
-    @media (max-width: 760px) {
+    @media (min-width: 1100px) { .fields th { white-space: nowrap; } }
+    @media (max-width: 1000px) {
       .scroll { overflow-x: auto; }
       .scroll table { min-width: 44rem; }
       .qbox > ob-property-add { min-width: 0; }

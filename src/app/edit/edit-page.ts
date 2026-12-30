@@ -7,6 +7,7 @@ import { langChain, pick, snakText } from '../core/format';
 import { Conflict, Datatype, Entity, EntityKind, Rank, Snak, SnakMap, Statement, Violation } from '../core/models';
 import { Properties } from '../core/properties';
 import { Settings } from '../core/settings';
+import { Help } from '../help/help';
 import { EntityTabs } from '../pages/entity-tabs';
 import { FieldErrors, checkDraft, fieldOfPath, isBlank } from './checks';
 import { Side, describe, resolve } from './conflicts';
@@ -51,7 +52,7 @@ interface Failure {
  */
 @Component({
   selector: 'ob-edit-page',
-  imports: [FormsModule, RouterLink, EntityTabs, ValueInput, PropertyAdd, SnakMapEditor, SchemaEditor],
+  imports: [FormsModule, RouterLink, EntityTabs, ValueInput, PropertyAdd, SnakMapEditor, SchemaEditor, Help],
   templateUrl: './edit-page.html',
   styleUrl: './edit-page.css',
 })

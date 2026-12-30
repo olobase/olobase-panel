@@ -20,7 +20,7 @@
    <div class="form" (input)="recheck()" (change)="recheck()" (click)="recheck()">
     <!-- Terms -->
     <section class="card">
-      <h2>Labels and descriptions</h2>
+      <h2>Labels and descriptions<ob-help topic="terms" /></h2>
       <table class="terms">
         <thead>
           <tr><th>Language</th><th>Label</th><th>Description</th><th>Also known as <span class="muted small">(one per line)</span></th><th></th></tr>
@@ -52,7 +52,7 @@
       <section class="card">
         <h2>Property</h2>
         <div class="grid">
-          <label for="datatype">Datatype</label>
+          <div class="name"><label for="datatype">Datatype</label><ob-help topic="datatype" /></div>
           @if (creating()) {
             <select id="datatype" [(ngModel)]="datatype">
               @for (d of datatypes; track d) { <option [value]="d">{{ d }}</option> }
@@ -60,12 +60,12 @@
           } @else {
             <span><code>{{ datatype }}</code><span class="muted small after">(cannot change)</span></span>
           }
-          <label for="key">Key</label>
+          <div class="name"><label for="key">Key</label><ob-help topic="key" /></div>
           <div><input id="key" [(ngModel)]="key" [class.invalid]="error('key')" placeholder="made from the English label if empty" />@if (error('key'); as msg) { <div class="field-error">{{ msg }}</div> }</div>
           @if (datatype === 'external_id') {
-            <label for="formatter">Formatter URL</label>
+            <div class="name"><label for="formatter">Formatter URL</label><ob-help topic="formatter" /></div>
             <div><input id="formatter" [(ngModel)]="formatterUrl" [class.invalid]="error('formatter')" placeholder="https://www.wikidata.org/wiki/$1" />@if (error('formatter'); as msg) { <div class="field-error">{{ msg }}</div> }</div>
-            <label for="iri">Equivalent IRI</label>
+            <div class="name"><label for="iri">Equivalent IRI</label><ob-help topic="iri" /></div>
             <div><input id="iri" [(ngModel)]="equivalentIri" [class.invalid]="error('iri')" placeholder="http://www.wikidata.org/entity/$1" />@if (error('iri'); as msg) { <div class="field-error">{{ msg }}</div> }</div>
           }
         </div>
@@ -75,7 +75,7 @@
       <section class="card">
         <h2>Schema</h2>
         <div class="grid">
-          <label for="key">Key</label>
+          <div class="name"><label for="key">Key</label><ob-help topic="key" /></div>
           <div><input id="key" [(ngModel)]="key" [class.invalid]="error('key')" />@if (error('key'); as msg) { <div class="field-error">{{ msg }}</div> }</div>
         </div>
       </section>
@@ -86,7 +86,7 @@
     <!-- Statements -->
     @if (entityKind() !== 'schema') {
       <section class="card">
-        <h2>Statements</h2>
+        <h2>Statements<ob-help topic="statements" /></h2>
         @if (entityKind() === 'item' && schemas().length) {
           @if (applicableSchemas().length) {
             <p class="schema-note muted small">
@@ -136,7 +136,7 @@
                   <div class="sub">
                     @if (hasQualifiers(s) || isShown(p, i)) {
                       <div class="box">
-                        <div class="box-title">Qualifiers</div>
+                        <div class="box-title"><span>Qualifiers<ob-help topic="qualifier" /></span></div>
                         <ob-snak-map [map]="s.qualifiers ?? {}" (mapChange)="setQualifiers(p, i, $event)" [labels]="labels()" addLabel="Qualifier" [errors]="subErrors('qual:' + p + ':' + i)" />
                       </div>
                     }
@@ -144,7 +144,7 @@
                       @if (referenceShown(p, s, r)) {
                         <div class="box">
                           <div class="box-title">
-                            Reference {{ ri + 1 }}
+                            <span>Reference {{ ri + 1 }}<ob-help topic="reference" /></span>
                             <button type="button" class="link small" (click)="removeReference(p, i, ri)">remove</button>
                           </div>
                           <ob-snak-map [map]="r" (mapChange)="setReference(p, i, ri, $event)" [labels]="labels()" addLabel="Something else" hint="Where is this from? e.g. reference URL, stated in" [quick]="quickSources()" [errors]="subErrors('ref:' + p + ':' + i + ':' + ri)" />
@@ -158,6 +158,8 @@
                       @if (referenceShown(p, s, {})) {
                         <button type="button" class="link small" (click)="addReference(p, i)">+ Reference</button>
                       }
+                      <!-- The rank matters from the second value on. -->
+                      @if (i === 0 && statements()[p].length > 1) { <span class="muted small about-rank">Rank<ob-help topic="rank" /></span> }
                     </div>
                   </div>
                 </div>
