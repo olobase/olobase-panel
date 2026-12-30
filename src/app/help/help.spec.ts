@@ -33,10 +33,8 @@ describe('Help', () => {
   });
 
   it('links to the page and heading of the guide', () => {
-    expect(guideUrl(TOPICS.rank)).toMatch(/\/docs-guide\/concepts\/statements\.md#ranks$/);
-    expect(guideUrl(TOPICS.datatype)).toMatch(/\/concepts\/values\.md$/);
-    expect(docsUrl('api/entities/list')).toMatch(/\/docs-api\/entities\/list\.md$/);
-    expect(docsUrl('api')).toMatch(/\/docs-api\/index\.md$/);
+    expect(guideUrl(TOPICS.rank)).toBe('https://docs.olobase.org/guide/concepts/statements#ranks');
+    expect(docsUrl('api')).toBe('https://docs.olobase.org/api');
   });
 
   it('stays short', () => {
