@@ -281,6 +281,15 @@ export class Api {
     return this.request('GET', '/auth/whoami', undefined, {}, token);
   }
 
+  /** What the person who is signed in chose for themselves, by name. */
+  preferences(): Promise<{ preferences: Record<string, unknown> }> {
+    return this.request('GET', '/auth/preferences', undefined, {}, this.settings.token());
+  }
+
+  putPreference(name: string, value: unknown): Promise<void> {
+    return this.send('PUT', `/auth/preferences/${encodeURIComponent(name)}`, { value });
+  }
+
   /** How people can sign in: the admin password, sign-in providers. */
   authConfig(): Promise<AuthConfig> {
     return this.get('/auth/config');

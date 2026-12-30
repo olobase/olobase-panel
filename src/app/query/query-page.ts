@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AiAccess } from '../core/ai';
 import { Api } from '../core/api';
 import { Feedback } from '../core/feedback';
+import { Preferences } from '../core/preferences';
 import { Settings, effectiveTheme } from '../core/settings';
 import { AiHelp } from './ai-help';
 import { AiPanel } from './ai-panel';
@@ -73,6 +74,7 @@ export class QueryPage {
   protected readonly work = inject(QueryWorkspace);
   protected readonly ai = inject(AiHelp);
   protected readonly access = inject(AiAccess);
+  private readonly preferences = inject(Preferences);
   private readonly editor = viewChild.required(SparqlEditor);
   private readonly panes = viewChild.required<ElementRef<HTMLElement>>('panes');
   private readonly saveDialog = viewChild.required<ElementRef<HTMLDialogElement>>('saveDialog');
@@ -153,7 +155,7 @@ export class QueryPage {
   }
 
   protected toggleTheme(): void {
-    this.settings.setTheme(this.dark() ? 'light' : 'dark');
+    this.preferences.setTheme(this.dark() ? 'light' : 'dark');
   }
 
   protected onKey(e: KeyboardEvent): void {

@@ -7,6 +7,7 @@ import { Api } from './core/api';
 import { Feedback } from './core/feedback';
 import { MemberEvents } from './core/member-events';
 import { Oidc } from './core/oidc';
+import { Preferences } from './core/preferences';
 import { Settings, effectiveTheme } from './core/settings';
 import { FeedbackForm } from './shell/feedback-form';
 import { SearchBox } from './shell/search-box';
@@ -20,6 +21,7 @@ import { UserMenu } from './shell/user-menu';
 })
 export class App {
   protected readonly settings = inject(Settings);
+  private readonly preferences = inject(Preferences);
 
   /** The page brings its own frame: no header and side menu (`data.full`). */
   protected readonly full = signal(false);
@@ -44,7 +46,7 @@ export class App {
   protected readonly dark = computed(() => effectiveTheme(this.settings.theme()) === 'dark');
 
   protected toggleTheme(): void {
-    this.settings.setTheme(this.dark() ? 'light' : 'dark');
+    this.preferences.setTheme(this.dark() ? 'light' : 'dark');
   }
 
   constructor() {
