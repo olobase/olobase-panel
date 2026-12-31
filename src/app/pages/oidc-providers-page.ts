@@ -137,7 +137,7 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
         }
 
         <label for="client_id">Client ID</label>
-        <input id="client_id" name="client_id" [(ngModel)]="f.client_id" required />
+        <input id="client_id" name="client_id" autocomplete="off" [(ngModel)]="f.client_id" required />
 
         @if (f.flow === 'server') {
           <label for="secret">Client secret</label>
