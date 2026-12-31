@@ -46,15 +46,16 @@ The image builds the panel and serves it with
 address is given at start and written to `config.json`:
 
 ```sh
-docker build -t olobase-panel .
-docker run -p 8081:8080 -e OLOBASE_API_URL=https://data.example.org olobase-panel
+docker run -p 8081:8080 -e OLOBASE_API_URL=https://data.example.org ghcr.io/olobase/olobase-panel
 ```
+
+To build the image yourself: `docker build -t olobase-panel .`
 
 Under a path of another site (`https://example.org/olobase/`), also set
 `OLOBASE_PANEL_PATH=/olobase/` and let the reverse proxy take that path away.
 
-The Olobase setup wizard (`setup.sh` in the olobase repository) builds and
-starts it for you. A server chosen in the panel's Settings overrides
+The Olobase setup wizard (`setup.sh` in the olobase repository) installs
+it for you. A server chosen in the panel's Settings overrides
 `config.json` for that browser.
 
 ## Build
