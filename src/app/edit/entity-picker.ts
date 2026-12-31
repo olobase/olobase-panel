@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, model, signal } from '@angular/core';
+import { Component, booleanAttribute, computed, effect, inject, input, model, signal } from '@angular/core';
 
 import { Api } from '../core/api';
 import { EntityKind, SearchResult } from '../core/models';
@@ -67,6 +67,8 @@ export class EntityPicker {
   readonly types = input<string[]>([]);
   /** Items of subtypes of `types` too. */
   readonly subtypes = input(false);
+  /** For adding to a list: empty again after each choice. */
+  readonly adds = input(false, { transform: booleanAttribute });
 
   protected readonly placeholder = computed(() => this.hint() ?? (this.kind() === 'property' ? 'Search properties' : 'Search items'));
   protected readonly text = signal('');
@@ -136,8 +138,16 @@ export class EntityPicker {
 
   protected choose(r: SearchResult): void {
     this.chosen.set({ id: r.id, label: r.label?.value ?? r.id });
-    this.value.set(r.id);
+    this.take(r.id);
     this.open.set(false);
+  }
+
+  private take(id: string): void {
+    this.value.set(id);
+    if (!this.adds()) return;
+    this.value.set('');
+    this.text.set('');
+    this.results.set([]);
   }
 
   /** Leaving the field: an ID typed as it is counts as chosen; anything else unchosen is undone. */
@@ -146,7 +156,7 @@ export class EntityPicker {
       this.open.set(false);
       const t = this.text().trim();
       if (this.idPattern().test(t)) {
-        this.value.set(t);
+        this.take(t);
       } else if (t && !t.endsWith(`(${this.value()})`)) {
         this.text.set(this.value());
       }

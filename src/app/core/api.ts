@@ -91,7 +91,7 @@ export class Api {
   }
 
   /** What types are subtypes of, all the way up; and the key of the property that says so. */
-  supertypes(ids: string[]): Promise<{ property: string; supertypes: Record<string, string[]> }> {
+  supertypes(ids: string[]): Promise<{ property: string; type_property?: string; supertypes: Record<string, string[]> }> {
     return this.get('/supertypes', { ids: ids.join(',') });
   }
 

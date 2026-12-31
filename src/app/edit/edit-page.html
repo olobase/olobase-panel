@@ -80,7 +80,7 @@
         </div>
       </section>
       <ob-schema-editor [appliesTo]="appliesTo" [fields]="fields" (appliesToChange)="appliesTo = $event; recheck()" (fieldsChange)="fields = $event; recheck()"
-          [appliesError]="error('applies')" [fieldsError]="error('fields')" [languagesError]="error('languages')" [includeSubtypes]="includeSubtypes" (includeSubtypesChange)="includeSubtypes = $event; recheck()" [languages]="languages" (languagesChange)="languages = $event; recheck()" [propertyLabel]="labelFn" [defaultTypeKey]="typeKey() ?? 'instance_of'" />
+          [appliesError]="error('applies')" [fieldsError]="error('fields')" [languagesError]="error('languages')" [includeSubtypes]="includeSubtypes" (includeSubtypesChange)="includeSubtypes = $event; recheck()" [languages]="languages" (languagesChange)="languages = $event; recheck()" [propertyLabel]="labelFn" />
     }
 
     <!-- Statements -->

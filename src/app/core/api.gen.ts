@@ -3232,6 +3232,11 @@ export interface operations {
              * @example subclass_of
              */
             property: string;
+            /**
+             * @description Key of the type property (`OLOBASE_TYPE_PROPERTY`): the one `applies_to` and `target` of schemas use.
+             * @example instance_of
+             */
+            type_property: string;
             /** @description Type → its supertypes. Types without any are left out. */
             supertypes: {
               [key: string]: string[];

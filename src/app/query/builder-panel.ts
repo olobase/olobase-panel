@@ -55,7 +55,7 @@ import { Model } from './model';
       </div>
     }
     @for (n of [adds()]; track n) {
-      <ob-entity-picker kind="property" hint="Add a condition: search properties" [value]="''" (valueChange)="addCondition($event)" />
+      <ob-entity-picker kind="property" hint="Add a condition: search properties" adds (valueChange)="addCondition($event)" />
     }
     <div class="chips">
       <button type="button" class="chip" (click)="addCondition(name)" title="The item's own label">+ label</button>
@@ -91,7 +91,7 @@ import { Model } from './model';
       <p class="problem note">A language adds the name as a column of its own, for downloads. With several, the first that has one is used.
         Items without one stay, with an empty cell, unless you tick the box.</p>
       @for (n of [adds()]; track n) {
-        <ob-entity-picker kind="property" hint="Add a column: search properties" [value]="''" (valueChange)="addColumn($event)" />
+        <ob-entity-picker kind="property" hint="Add a column: search properties" adds (valueChange)="addColumn($event)" />
       }
       @if (newColumns().length) {
         <div class="chips">

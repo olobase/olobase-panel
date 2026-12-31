@@ -62,13 +62,13 @@ function toJson(f: Field, nested = false): SchemaField {
       } @else {
         <div class="applies">
           <span>Items whose</span>
-          <input class="key" [value]="typeKey()" (change)="setTypeKey(str($event))" aria-label="Type property (key)" title="The type property, by key" />
+          <code title="The property that names an item's type; the same for the whole installation">{{ typeKey() }}</code>
           <span>is</span>
           @for (id of types(); track id) {
             <span class="chip">{{ labelOf(id) }} <code>{{ id }}</code>
               <button type="button" class="x" [attr.aria-label]="'Remove ' + labelOf(id)" (click)="removeType(id)">×</button></span>
           }
-          <ob-entity-picker class="picker" kind="item" hint="Add a type, e.g. event" [value]="''" (valueChange)="addType($event)" />
+          <ob-entity-picker class="picker" kind="item" hint="Add a type, e.g. event" adds (valueChange)="addType($event)" />
         </div>
         @if (!types().length) { <p class="err small">Choose at least one type: the form uses the schema for items of these types.</p> }
       }
@@ -128,7 +128,7 @@ function toJson(f: Field, nested = false): SchemaField {
                     @for (id of targetIds(f); track id) {
                       <span class="chip">{{ labelOf(id) }} <button type="button" class="x" [attr.aria-label]="'Remove ' + labelOf(id)" (click)="removeTarget(i, id)">×</button></span>
                     }
-                    <ob-entity-picker class="picker small-picker" kind="item" hint="Any item; add a type" [value]="''" (valueChange)="addTarget(i, $event)" />
+                    <ob-entity-picker class="picker small-picker" kind="item" hint="Any item; add a type" adds (valueChange)="addTarget(i, $event)" />
                   } @else { <span class="muted small">—</span> }
                 </td>
                 <td class="actions">
@@ -178,7 +178,6 @@ function toJson(f: Field, nested = false): SchemaField {
     .hint { margin: 0.2rem 0 0; }
     .newlang { width: 10rem; }
     .chip code.lang { font-size: 0.95em; color: inherit; }
-    .key { width: 9rem; font-family: var(--font-mono); }
     .picker { flex: 1 1 14rem; min-width: 12rem; max-width: 22rem; }
     .small-picker { display: block; margin-top: 0.25rem; }
     .chip { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--chip); border-radius: 999px; padding: 0.1rem 0.25rem 0.1rem 0.6rem; font-size: 0.88rem; margin: 0.1rem 0.2rem 0.1rem 0; }
@@ -229,8 +228,6 @@ export class SchemaEditor implements OnInit {
   readonly languagesError = input<string | undefined>(undefined);
   /** A property's label, by key or ID. */
   readonly propertyLabel = input<(p: string) => string>((p) => p);
-  /** The installation's type property key, for new schemas. */
-  readonly defaultTypeKey = input<string>('instance_of');
   readonly includeSubtypes = input(false);
   readonly languages = input<string[]>([]);
   readonly includeSubtypesChange = output<boolean>();
@@ -245,6 +242,7 @@ export class SchemaEditor implements OnInit {
   protected readonly parseError = signal('');
   protected readonly open = signal<string | null>(null);
   protected readonly list = signal<Field[]>([]);
+  /** The type property: set for the installation, not for one schema. */
   protected readonly typeKey = signal('instance_of');
   protected readonly types = signal<string[]>([]);
   private readonly labels = signal<Record<string, string>>({});
@@ -255,9 +253,16 @@ export class SchemaEditor implements OnInit {
   ]);
 
   ngOnInit(): void {
-    this.typeKey.set(this.defaultTypeKey());
+    const isNew = !this.appliesTo().trim();
     if (!this.load()) this.raw.set(true);
-    this.api.supertypes([]).then((s) => this.subtypeKey.set(s.property), () => undefined);
+    this.api.supertypes([]).then(
+      (s) => {
+        this.subtypeKey.set(s.property);
+        // Servers before 0.4.3 do not say it.
+        if (s.type_property && isNew) this.setTypeKey(s.type_property);
+      },
+      () => undefined,
+    );
   }
 
   /** Reads the JSON; `false` when it cannot be shown as a form. */
@@ -311,9 +316,11 @@ export class SchemaEditor implements OnInit {
     this.languagesChange.emit(this.languages().filter((l) => l !== lang));
   }
 
-  protected setTypeKey(key: string): void {
-    this.typeKey.set(key.trim() || this.defaultTypeKey());
-    this.emitApplies();
+  /** For a new schema; types chosen before the answer came move to this key. */
+  private setTypeKey(key: string): void {
+    if (key === this.typeKey()) return;
+    this.typeKey.set(key);
+    if (this.types().length) this.emitApplies();
   }
 
   protected addType(id: string): void {
