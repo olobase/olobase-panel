@@ -57,6 +57,9 @@ export class ApiError extends Error {
 
 type Params = Record<string, string | number | boolean | undefined | null>;
 
+/** What a list can be sorted by. */
+export type SortColumn = 'label' | 'key' | 'datatype' | 'description';
+
 /**
  * The Olobase REST API. The panel uses nothing else: no private endpoints,
  * no database access (it is a client like any other).
@@ -74,7 +77,7 @@ export class Api {
     return this.get(`/entities/${encodeURIComponent(id)}`, params);
   }
 
-  list(params: { kind?: EntityKind; type?: string; after?: string; limit?: number }): Promise<ListPage> {
+  list(params: { kind?: EntityKind; type?: string; after?: string; limit?: number; sort?: SortColumn; order?: 'asc' | 'desc' }): Promise<ListPage> {
     return this.get('/entities', { lang: this.settings.lang(), ...params });
   }
 

@@ -47,7 +47,7 @@ export interface paths {
     };
     /**
      * List entities, or find by external ID
-     * @description Items, then properties, then schemas, each by ID number. Deleted entities are not listed. With `external`, finds entities by an external ID instead and answers `{property, value, entities}`.
+     * @description Items, then properties, then schemas, each by ID number, or sorted with `sort`. Deleted entities are not listed. With `external`, finds entities by an external ID instead and answers `{property, value, entities}`.
      */
     get: operations['listEntities'];
     put?: never;
@@ -2007,8 +2007,11 @@ export interface operations {
         /** @description Language of labels, along the fallback chain. */
         lang?: components['parameters']['lang'];
         limit?: components['parameters']['limit500'];
-        /** @description Next page: the `next` of the previous answer. */
+        /** @description Next page: the `next` of the previous answer, with the same `sort`, `order` and `lang`. */
         after?: components['schemas']['EntityId'];
+        /** @description Sort by this. `label` and `description` are sorted as they are shown, in the alphabet of `lang`. Entities without the value come last. */
+        sort?: 'id' | 'label' | 'description' | 'key' | 'datatype';
+        order?: 'asc' | 'desc';
         /**
          * @description `{property}:{value}`, property by ID or key.
          * @example P5:Q7259
@@ -2033,6 +2036,15 @@ export interface operations {
       };
       /** @description Error. `code`: `bad_request` */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Error. `code`: `sort_timeout` */
+      503: {
         headers: {
           [name: string]: unknown;
         };

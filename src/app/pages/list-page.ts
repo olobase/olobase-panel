@@ -2,14 +2,15 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
-import { Api, ApiError } from '../core/api';
+import { Api, ApiError, SortColumn } from '../core/api';
 import { EntityKind, ListEntry } from '../core/models';
 import { Settings } from '../core/settings';
 import { Pager, pageSize, trailOf } from '../shell/pager';
+import { columnsOf, nextSort, sortOf } from './list-sort';
 
 const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Properties', schema: 'Schemas' };
 
-/** `/items`, `/properties`, `/schemas`: entities in ID order, page by page. */
+/** `/items`, `/properties`, `/schemas`: entities in ID order or sorted by a column, page by page. */
 @Component({
   selector: 'ob-list-page',
   imports: [FormsModule, RouterLink, Pager],
@@ -33,10 +34,13 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
     <table class="plain">
       <thead>
         <tr>
-          <th>Label</th>
-          @if (kind() !== 'item') { <th>Key</th> }
-          @if (kind() === 'property') { <th>Datatype</th> }
-          <th>Description</th>
+          @for (c of columns(); track c.by) {
+            <th [attr.aria-sort]="ariaSort(c.by)">
+              <button type="button" class="sort" [class.on]="sort()?.by === c.by" (click)="sortBy(c.by)" [title]="sortHint(c.by)">
+                {{ c.title }}<span class="arrow" aria-hidden="true">{{ sort()?.by === c.by ? (sort()?.order === 'desc' ? '▼' : '▲') : '↕' }}</span>
+              </button>
+            </th>
+          }
         </tr>
       </thead>
       <tbody>
@@ -76,6 +80,11 @@ const TITLES: Record<EntityKind, string> = { item: 'Items', property: 'Propertie
   `,
   styles: `
     .head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .sort { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; }
+    .sort:hover, .sort.on { color: var(--ink); }
+    .sort:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+    .arrow { font-size: 0.75em; opacity: 0.45; }
+    .sort.on .arrow { opacity: 1; }
     .filter { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 1rem; }
     .filter label { margin: 0; }
     .delete-zone { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
@@ -90,10 +99,15 @@ export class ListPage {
   protected readonly settings = inject(Settings);
   private readonly router = inject(Router);
   readonly kind = input.required<EntityKind>();
-  /** Query parameters: the type filter text, page cursors, page size. */
+  /** Query parameters: the type filter text, the order, page cursors, page size. */
   readonly type = input<string>();
+  readonly sortParam = input<string>(undefined, { alias: 'sort' });
+  readonly orderParam = input<string>(undefined, { alias: 'order' });
   readonly trailParam = input<string>(undefined, { alias: 'trail' });
   readonly sizeParam = input<string>(undefined, { alias: 'size' });
+  protected readonly columns = computed(() => columnsOf(this.kind()));
+  /** `null`: in ID order. */
+  protected readonly sort = computed(() => sortOf(this.kind(), this.sortParam(), this.orderParam()));
   protected readonly trail = computed(() => trailOf(this.trailParam()));
   protected readonly size = computed(() => pageSize(this.sizeParam()));
 
@@ -144,6 +158,7 @@ export class ListPage {
       if (kind !== this.shownKind) this.wiped.set('');
       this.shownKind = kind;
       this.settings.lang();
+      this.sort();
       this.trail();
       this.size();
       this.typeFilter = this.type() ?? '';
@@ -156,6 +171,22 @@ export class ListPage {
   /** Changes query parameters; the effect above loads the page. */
   protected go(params: Record<string, string | number | null>): void {
     this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
+  }
+
+  /** Ascending, descending, back to ID order. */
+  protected sortBy(by: SortColumn): void {
+    const next = nextSort(this.sort(), by);
+    this.go({ sort: next?.by ?? null, order: next?.order === 'desc' ? 'desc' : null, trail: null });
+  }
+
+  protected ariaSort(by: SortColumn): string {
+    const s = this.sort();
+    return s?.by !== by ? 'none' : s.order === 'desc' ? 'descending' : 'ascending';
+  }
+
+  protected sortHint(by: SortColumn): string {
+    const next = nextSort(this.sort(), by);
+    return !next ? 'Back to ID order' : next.order === 'desc' ? 'Sort descending' : 'Sort ascending';
   }
 
   protected applyFilter(text: string): void {
@@ -176,6 +207,8 @@ export class ListPage {
         kind: this.kind(),
         type,
         after: this.trail().at(-1),
+        sort: this.sort()?.by,
+        order: this.sort()?.order,
         limit: this.size(),
       });
       this.entries.set(page.entities);
