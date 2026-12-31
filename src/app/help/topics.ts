@@ -1,3 +1,7 @@
+import { docsUrl } from '../core/docs-url';
+
+export { docsUrl };
+
 /** Short explanations shown next to a term of the forms (see `Help`). */
 export interface Topic {
   title: string;
@@ -6,13 +10,6 @@ export interface Topic {
   example?: string;
   /** Page and heading in the user guide. */
   guide: string;
-}
-
-const DOCS = 'https://docs.olobase.org/';
-
-/** Address of a section of the documentation, such as `guide/concepts/schemas#subtypes`. */
-export function docsUrl(path: string): string {
-  return DOCS + path;
 }
 
 export function guideUrl(t: Topic): string {

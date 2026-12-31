@@ -1,9 +1,11 @@
 import { Component, DestroyRef, computed, inject, resource, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
+import { version } from '../../package.json';
 import { Chat } from './chat/chat';
 import { ChatPanel } from './chat/chat-panel';
 import { Api } from './core/api';
+import { docsUrl } from './core/docs-url';
 import { Feedback } from './core/feedback';
 import { MemberEvents } from './core/member-events';
 import { Oidc } from './core/oidc';
@@ -27,6 +29,9 @@ export class App {
   protected readonly full = signal(false);
   protected readonly feedback = inject(Feedback);
   protected readonly chat = inject(Chat);
+  protected readonly version = version;
+  /** The section “0.4.3” of the release notes; its address has no dots. */
+  protected readonly releaseNotes = docsUrl('guide/release-notes#' + version.replaceAll('.', ''));
 
   private readonly api = inject(Api);
   /** Bumped every minute and on every navigation, to look for new sign-ups. */

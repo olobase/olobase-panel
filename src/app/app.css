@@ -45,6 +45,9 @@
 .side svg { width: 1.3rem; height: 1.3rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .side button { height: auto; border: 0; background: none; font-weight: inherit; justify-content: flex-start; }
 .side a:hover, .side button:hover { background: var(--chip); color: var(--ink); }
+/* At the bottom of the window, also beside a long page. */
+.side a.version { position: sticky; bottom: 0.75rem; margin-top: auto; font-size: 0.8rem; color: var(--muted); background: var(--bg); }
+.side a.version:hover { background: var(--chip); color: var(--ink); }
 .side a.current { background: var(--accent-soft); color: var(--ink); }
 main {
   flex: 1; min-width: 0;
@@ -69,7 +72,7 @@ main {
   /* Icons above the names, in one row. */
   .side { width: auto; flex-direction: row; gap: 0; padding: 0.35rem 0.25rem; overflow-x: auto; }
   .side a, .side button { flex: 1 0 auto; flex-direction: column; gap: 0.15rem; padding: 0.4rem 0.25rem; font-size: 0.7rem; }
-  .side h2 { display: none; }
+  .side h2, .side a.version { display: none; }
   /* Room to scroll the last buttons clear of “Ask AI”. */
   main { border-left: 0; border-right: 0; padding: 1rem 1rem 4.5rem; }
   .ask-ai { width: 2.8rem; height: 2.8rem; padding: 0; justify-content: center; }
