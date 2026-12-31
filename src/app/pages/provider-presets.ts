@@ -14,6 +14,17 @@ export interface ProviderPreset {
   note?: string;
   /** The issuer has a part to fill in, e.g. a tenant or realm. */
   placeholder?: { label: string; hint: string; issuer: (value: string) => string };
+  /** Whose accounts: each choice has its issuer, or asks for the placeholder. */
+  choices?: { label: string; options: ProviderChoice[] };
+}
+
+export interface ProviderChoice {
+  id: string;
+  label: string;
+  /** Missing: the placeholder is asked for. */
+  issuer?: string;
+  signup: OidcProviderInput['signup'];
+  hint: string;
 }
 
 const server = { kind: 'oidc', flow: 'server' } as const;
@@ -42,9 +53,40 @@ export const PRESETS: ProviderPreset[] = [
   {
     id: 'microsoft',
     label: 'Microsoft (Entra ID)',
-    values: { ...server, name: 'Microsoft', scopes: 'openid profile email', id_claim: 'sub', name_claim: 'name', signup: 'open' },
+    values: { ...server, name: 'Microsoft', scopes: 'openid profile email', id_claim: 'sub', name_claim: 'name', signup: 'approval' },
     console: { url: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade', text: 'Microsoft Entra admin center → App registrations' },
-    note: 'For the accounts of one organisation (tenant). New members are active at once; change it if needed.',
+    choices: {
+      label: 'Whose accounts',
+      options: [
+        {
+          id: 'all',
+          label: 'Every organisation, and personal accounts',
+          issuer: 'https://login.microsoftonline.com/common/v2.0',
+          signup: 'approval',
+          hint: 'Account type of the app registration: “Any Entra ID Tenant + Personal Microsoft accounts”. Some organisations let their people use an app only after their own administrator has agreed.',
+        },
+        {
+          id: 'organizations',
+          label: 'Every organisation (work and school accounts)',
+          issuer: 'https://login.microsoftonline.com/organizations/v2.0',
+          signup: 'approval',
+          hint: 'Account type of the app registration: “Multiple Entra ID tenants”. Some organisations let their people use an app only after their own administrator has agreed.',
+        },
+        {
+          id: 'personal',
+          label: 'Personal accounts (outlook.com, hotmail.com, …)',
+          issuer: 'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0',
+          signup: 'approval',
+          hint: 'Account type of the app registration: “Personal accounts only”, or the one that also includes every Entra ID tenant.',
+        },
+        {
+          id: 'one',
+          label: 'One organisation',
+          signup: 'open',
+          hint: 'Account type of the app registration: “Single tenant only”. New members can edit right away; change it below if needed.',
+        },
+      ],
+    },
     placeholder: {
       label: 'Tenant ID',
       hint: 'Directory (tenant) ID of the organisation, shown on the app registration’s overview.',

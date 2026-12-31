@@ -5,7 +5,7 @@ import { Api, ApiError } from '../core/api';
 import { OidcProvider, OidcProviderInput, OidcProviderList } from '../core/models';
 import { Oidc } from '../core/oidc';
 import { Settings } from '../core/settings';
-import { PRESETS, ProviderPreset } from './provider-presets';
+import { PRESETS, ProviderChoice, ProviderPreset } from './provider-presets';
 import { SettingsTabs } from './settings-tabs';
 
 const BLANK: OidcProviderInput = {
@@ -85,7 +85,14 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
               @if (p.console) { <p>Create the client at <a [href]="p.console.url" target="_blank" rel="noopener">{{ p.console.text }}</a>, with the redirect URI below; then paste its client ID and secret here.</p> }
               @if (p.note) { <p class="muted">{{ p.note }}</p> }
             </div>
-            @if (p.placeholder; as ph) {
+            @if (p.choices; as c) {
+              <label for="choice">{{ c.label }}</label>
+              <select id="choice" name="choice" [ngModel]="choice()?.id" (ngModelChange)="choose(f, p, $event)">
+                @for (o of c.options; track o.id) { <option [value]="o.id">{{ o.label }}</option> }
+              </select>
+              <p class="hint muted">{{ choice()?.hint }}</p>
+            }
+            @if (!choice()?.issuer && p.placeholder; as ph) {
               <label for="placeholder">{{ ph.label }}</label>
               <input id="placeholder" name="placeholder" [ngModel]="part()" (ngModelChange)="setPart(f, p, $event)" required />
               <p class="hint muted">{{ ph.hint }}</p>
@@ -231,6 +238,8 @@ export class OidcProvidersPage {
   protected readonly preset = signal<ProviderPreset | null>(null);
   /** The part of the issuer a template asks for (tenant, realm URL). */
   protected readonly part = signal('');
+  /** Whose accounts, for a template that asks. */
+  protected readonly choice = signal<ProviderChoice | null>(null);
 
   protected usePreset(f: Form, id: string): void {
     const p = PRESETS.find((x) => x.id === id) ?? null;
@@ -240,6 +249,17 @@ export class OidcProvidersPage {
     const flow = this.list.value()?.server_sign_in || base.kind === 'github' ? base.flow : 'browser';
     Object.assign(f, base, { flow, client_id: f.client_id, secret: f.secret });
     if (p?.placeholder) f.issuer = p.placeholder.issuer('');
+    this.choice.set(null);
+    if (p?.choices) this.choose(f, p, p.choices.options[0].id);
+    else this.form.set({ ...f });
+  }
+
+  protected choose(f: Form, p: ProviderPreset, id: string): void {
+    const c = p.choices!.options.find((o) => o.id === id)!;
+    this.choice.set(c);
+    this.part.set('');
+    f.issuer = c.issuer ?? p.placeholder!.issuer('');
+    f.signup = c.signup;
     this.form.set({ ...f });
   }
 
@@ -254,6 +274,7 @@ export class OidcProvidersPage {
     const flow = this.list.value()?.server_sign_in ? 'server' : 'browser';
     this.form.set({ ...BLANK, flow, secret: '', removeSecret: false, hasSecret: false });
     this.preset.set(null);
+    this.choice.set(null);
     this.part.set('');
     this.message.set(null);
   }

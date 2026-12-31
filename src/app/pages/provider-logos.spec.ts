@@ -17,4 +17,15 @@ describe('logos of the sign-in providers', () => {
     const without = PRESETS.filter((p) => p.values.issuer && !logoOf({ kind: p.values.kind!, issuer: p.values.issuer }));
     expect(without.map((p) => p.id)).toEqual(['nfdi']);
   });
+
+  it('knows Microsoft whichever accounts are chosen', () => {
+    const choices = PRESETS.find((p) => p.id === 'microsoft')!.choices!.options;
+    const issuers = choices.flatMap((c) => c.issuer ?? []);
+    expect(issuers.length).toBe(3);
+    expect(new Set(issuers.map((i) => brandOf(oidc(i))))).toEqual(new Set(['microsoft']));
+    // Open to the world: an admin approves. One organisation: its own people.
+    expect(choices.map((c) => [c.id, c.signup])).toEqual([
+      ['all', 'approval'], ['organizations', 'approval'], ['personal', 'approval'], ['one', 'open'],
+    ]);
+  });
 });
