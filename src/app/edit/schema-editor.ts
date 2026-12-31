@@ -62,7 +62,7 @@ function toJson(f: Field, nested = false): SchemaField {
       } @else {
         <div class="applies">
           <span>Items whose</span>
-          <code title="The property that names an item's type; the same for the whole installation">{{ typeKey() }}</code>
+          <span class="chip fixed" title="The property that names an item's type; the same for the whole installation"><code>{{ typeKey() }}</code></span>
           <span>is</span>
           @for (id of types(); track id) {
             <span class="chip">{{ labelOf(id) }} <code>{{ id }}</code>
@@ -182,6 +182,9 @@ function toJson(f: Field, nested = false): SchemaField {
     .small-picker { display: block; margin-top: 0.25rem; }
     .chip { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--chip); border-radius: 999px; padding: 0.1rem 0.25rem 0.1rem 0.6rem; font-size: 0.88rem; margin: 0.1rem 0.2rem 0.1rem 0; }
     .chip code { font-size: 0.8em; color: var(--muted); }
+    /* Not removable: no ×, so the same space on both sides. */
+    .chip.fixed { padding-right: 0.6rem; margin-right: 0; }
+    .chip.fixed code { font-size: 0.95em; color: inherit; }
     .x { height: auto; border: none; background: none; padding: 0 0.3rem; line-height: 1; cursor: pointer; }
     table.fields { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
     .fields th { text-align: left; font-size: 0.8rem; color: var(--muted); font-weight: 600; padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--line); }
