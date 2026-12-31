@@ -101,7 +101,7 @@ type Form = OidcProviderInput & { secret: string; removeSecret: boolean; hasSecr
 
         <label for="name">Name</label>
         <input id="name" name="name" [(ngModel)]="f.name" [placeholder]="f.kind === 'github' ? 'GitHub' : 'Company account'" required />
-        <p class="hint muted">Just the provider, e.g. “GitHub”: the button reads “Sign in with GitHub”.</p>
+        <p class="hint muted">Just the provider, e.g. “GitHub”: people pick it from the list “Sign in with”.</p>
 
         @if (f.kind === 'oidc') {
           <label for="issuer">Issuer</label>
