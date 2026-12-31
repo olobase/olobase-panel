@@ -2,7 +2,8 @@
 
 Control panel for [Olobase](https://github.com/olobase/olobase): a wiki-like
 web client for browsing, editing and querying an Olobase knowledge graph.
-It uses only Olobase's public REST API.
+It uses only Olobase's public REST API. Try it in the
+[live demo](https://demo.olobase.org).
 
 Built with Angular and Angular CDK, with plain CSS.
 
